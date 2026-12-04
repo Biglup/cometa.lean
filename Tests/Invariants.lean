@@ -361,3 +361,91 @@ example (value : Certificates) : Certificates := { value with values := [] }
 /-- error: invalid {...} notation, constructor for `VotingProcedures` is marked as private -/
 #guard_msgs in
 example (value : VotingProcedures) : VotingProcedures := { value with entries := [] }
+
+/-- error: Unknown constant `Cometa.UnitInterval.mk` -/
+#guard_msgs in
+#check UnitInterval.mk
+
+/-- error: invalid {...} notation, constructor for `UnitInterval` is marked as private -/
+#guard_msgs in
+example (value : UnitInterval) : UnitInterval := { value with numerator := 0 }
+
+/-- error: Unknown constant `Cometa.IPv4.mk` -/
+#guard_msgs in
+#check IPv4.mk
+
+/-- error: invalid {...} notation, constructor for `IPv4` is marked as private -/
+#guard_msgs in
+example (value : IPv4) : IPv4 := { value with bytes := ByteArray.empty }
+
+/-- error: Unknown constant `Cometa.IPv6.mk` -/
+#guard_msgs in
+#check IPv6.mk
+
+/-- error: invalid {...} notation, constructor for `IPv6` is marked as private -/
+#guard_msgs in
+example (value : IPv6) : IPv6 := { value with bytes := ByteArray.empty }
+
+/-- error: Unknown constant `Cometa.Relay.mk` -/
+#guard_msgs in
+#check Relay.mk
+
+/-- error: invalid {...} notation, constructor for `Relay` is marked as private -/
+#guard_msgs in
+example (value : Relay) : Relay := { value with view := .multiHostName "" }
+
+/-- error: Unknown constant `Cometa.Relays.mk` -/
+#guard_msgs in
+#check Relays.mk
+
+/-- error: invalid {...} notation, constructor for `Relays` is marked as private -/
+#guard_msgs in
+example (value : Relays) : Relays := { value with values := [] }
+
+/-- error: Unknown constant `Cometa.BlsKey.mk` -/
+#guard_msgs in
+#check BlsKey.mk
+
+/-- error: invalid {...} notation, constructor for `BlsKey` is marked as private -/
+#guard_msgs in
+example (value : BlsKey) : BlsKey := { value with publicKey := ByteArray.empty }
+
+/-- error: Unknown constant `Cometa.PoolMetadata.mk` -/
+#guard_msgs in
+#check PoolMetadata.mk
+
+/-- error: invalid {...} notation, constructor for `PoolMetadata` is marked as private -/
+#guard_msgs in
+example (value : PoolMetadata) : PoolMetadata := { value with url := "" }
+
+/-- error: Unknown constant `Cometa.PoolOwners.mk` -/
+#guard_msgs in
+#check PoolOwners.mk
+
+/-- error: invalid {...} notation, constructor for `PoolOwners` is marked as private -/
+#guard_msgs in
+example (value : PoolOwners) : PoolOwners := { value with hashes := [] }
+
+/-- error: Unknown constant `Cometa.PoolParameters.mk` -/
+#guard_msgs in
+#check PoolParameters.mk
+
+/-- error: invalid {...} notation, constructor for `PoolParameters` is marked as private -/
+#guard_msgs in
+example (value : PoolParameters) : PoolParameters := { value with view := value.view }
+
+/-- error: Unknown constant `Cometa.MirRewards.mk` -/
+#guard_msgs in
+#check MirRewards.mk
+
+/-- error: invalid {...} notation, constructor for `MirRewards` is marked as private -/
+#guard_msgs in
+example (value : MirRewards) : MirRewards := { value with entries := [] }
+
+/-- error: Unknown constant `Cometa.Mir.mk` -/
+#guard_msgs in
+#check Mir.mk
+
+/-- error: invalid {...} notation, constructor for `Mir` is marked as private -/
+#guard_msgs in
+example (value : Mir) : Mir := { value with view := .toOtherPot .reserves 0 }

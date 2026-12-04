@@ -65,6 +65,8 @@ check_certificate_reader(cardano_cbor_reader_t* reader)
   TRY(cardano_cbor_reader_clone(reader, &clone));
   TRY(cardano_cbor_reader_read_start_array(clone, &length));
   TRY(cardano_cbor_reader_read_uint(clone, &kind));
+  if (kind == 3)
+    TRY(check_pool_params_reader(clone));
   if (kind == 15 || kind == 16 || kind == 18)
   {
     TRY(cardano_cbor_reader_skip_value(clone));
@@ -535,19 +537,6 @@ cleanup:
 }
 
 /* CERTIFICATES *************************************************************/
-static cardano_error_t
-ledger_children(lean_object* fields, size_t count, lean_object** children)
-{
-  lean_object* list = FIELD_CHILDREN(fields);
-  for (size_t i = 0; i < count; ++i)
-  {
-    if (lean_is_scalar(list))
-      return CARDANO_ERROR_INVALID_ARGUMENT;
-    children[i] = lean_ctor_get(list, 0);
-    list        = lean_ctor_get(list, 1);
-  }
-  return lean_is_scalar(list) ? CARDANO_SUCCESS : CARDANO_ERROR_INVALID_ARGUMENT;
-}
 
 static cardano_error_t
 build_cert_stake_registration(lean_object* fields, cardano_certificate_t** result)
@@ -1539,10 +1528,82 @@ cleanup:
 }
 
 static cardano_error_t
+build_cert_pool_registration(lean_object* fields, cardano_certificate_t** result)
+{
+  lean_object*                      nodes[1];
+  cardano_pool_params_t*            value = NULL;
+  cardano_pool_registration_cert_t* cert  = NULL;
+  cardano_error_t                   code;
+  TRY(ledger_children(fields, 1, nodes));
+  TRY(parse_pool_params(FIELD_BYTES(nodes[0]), &value));
+  TRY(cardano_pool_registration_cert_new(value, &cert));
+  TRY(cardano_certificate_new_pool_registration(cert, result));
+cleanup:
+  cardano_pool_registration_cert_unref(&cert);
+  cardano_pool_params_unref(&value);
+  return code;
+}
+
+static cardano_error_t
+read_cert_pool_registration(cardano_certificate_t* certificate, lean_object** result)
+{
+  cardano_pool_params_t*            value = NULL;
+  cardano_pool_registration_cert_t* cert  = NULL;
+  lean_object*                      bytes = NULL;
+  cardano_error_t                   code;
+  TRY(cardano_certificate_to_pool_registration(certificate, &cert));
+  TRY(cardano_pool_registration_cert_get_params(cert, &value));
+  TRY(serialize_pool_params(value, &bytes));
+  *result = component_leaf(3, 0, bytes);
+  bytes   = NULL;
+cleanup:
+  if (bytes != NULL)
+    lean_dec(bytes);
+  cardano_pool_registration_cert_unref(&cert);
+  cardano_pool_params_unref(&value);
+  return code;
+}
+
+static cardano_error_t
+build_cert_mir(lean_object* fields, cardano_certificate_t** result)
+{
+  lean_object*        nodes[1];
+  cardano_mir_cert_t* value = NULL;
+  cardano_error_t     code;
+  TRY(ledger_children(fields, 1, nodes));
+  TRY(parse_mir_cert(FIELD_BYTES(nodes[0]), &value));
+  TRY(cardano_certificate_new_mir(value, result));
+cleanup:
+  cardano_mir_cert_unref(&value);
+  return code;
+}
+
+static cardano_error_t
+read_cert_mir(cardano_certificate_t* certificate, lean_object** result)
+{
+  cardano_mir_cert_t* value = NULL;
+  lean_object*        bytes = NULL;
+  cardano_error_t     code;
+  TRY(cardano_certificate_to_mir(certificate, &value));
+  TRY(serialize_mir_cert(value, &bytes));
+  *result = component_leaf(6, 0, bytes);
+  bytes   = NULL;
+cleanup:
+  if (bytes != NULL)
+    lean_dec(bytes);
+  cardano_mir_cert_unref(&value);
+  return code;
+}
+
+static cardano_error_t
 build_certificate(lean_object* fields, cardano_certificate_t** result)
 {
   switch (FIELD_KIND(fields))
   {
+    case 3:
+      return build_cert_pool_registration(fields, result);
+    case 6:
+      return build_cert_mir(fields, result);
     case 0:
       return build_cert_stake_registration(fields, result);
     case 1:
@@ -1626,9 +1687,9 @@ read_certificate(cardano_certificate_t* value, lean_object** result)
     case 18:
       return read_cert_update_drep(value, result);
     case 3:
+      return read_cert_pool_registration(value, result);
     case 6:
-      *result = component_leaf(kind, 0, copy_bytes(NULL, 0));
-      return CARDANO_SUCCESS;
+      return read_cert_mir(value, result);
     default:
       return CARDANO_ERROR_INVALID_ARGUMENT;
   }

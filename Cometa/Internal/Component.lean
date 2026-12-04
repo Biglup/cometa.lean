@@ -39,7 +39,9 @@ Families: 0 credential, 1 value, 2 mint, 3 data, 4 native script, 5 script, 6 ou
 bytes rather than CBOR), 13 withdrawal map, 14 metadatum, 15 metadata,
 16 auxiliary data, 17 verification-key witness, 18 key-witness set, 19 bootstrap witness, 20 bootstrap set, 21 datum set,
 22 redeemer, 23 redeemers, 24 cost models, 25 complete witness set, 26 anchor, 27 DRep, 28 certificate, 29 certificates,
-30 voting procedures.
+30 voting procedures, 31 unit interval, 32 relay, 33 pool metadata,
+34 BLS public material, 35 pool owners, 36 relays, 37 embedded pool-parameter group,
+38 MIR certificate.
 -/
 @[extern "cometa_lean_component_encode"]
 opaque componentEncode (family : UInt8) (fields : @& Component) : EIO UInt32 ByteArray

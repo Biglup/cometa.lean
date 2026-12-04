@@ -1167,7 +1167,24 @@ cleanup:
 /* Body assembly also uses the auxiliary-data helpers. */
 #include "cometa_auxiliary.h"
 
-/* Body construction depends on the helpers above. */
+/* Shared positional snapshot validation for pool and certificate constructors. */
+static cardano_error_t
+ledger_children(lean_object* fields, size_t count, lean_object** children)
+{
+  lean_object* list = FIELD_CHILDREN(fields);
+  for (size_t i = 0; i < count; ++i)
+  {
+    if (lean_is_scalar(list))
+      return CARDANO_ERROR_INVALID_ARGUMENT;
+    children[i] = lean_ctor_get(list, 0);
+    list        = lean_ctor_get(list, 1);
+  }
+  return lean_is_scalar(list) ? CARDANO_SUCCESS : CARDANO_ERROR_INVALID_ARGUMENT;
+}
+
+#include "cometa_pool.h"
+
+/* Certificate wrappers depend on the pool and MIR helpers above. */
 #include "cometa_governance.h"
 #include "cometa_transaction_build.h"
 
@@ -1187,6 +1204,86 @@ cometa_lean_component_encode(uint8_t family, b_lean_obj_arg fields)
   lean_object*    bytes = NULL;
   switch (family)
   {
+    case 31:
+    {
+      cardano_unit_interval_t* value = NULL;
+      code                           = build_unit_interval(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_unit_interval(value, &bytes);
+      cardano_unit_interval_unref(&value);
+      break;
+    }
+
+    case 32:
+    {
+      cardano_relay_t* value = NULL;
+      code                   = build_relay(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_relay(value, &bytes);
+      cardano_relay_unref(&value);
+      break;
+    }
+
+    case 33:
+    {
+      cardano_pool_metadata_t* value = NULL;
+      code                           = build_pool_metadata(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_pool_metadata(value, &bytes);
+      cardano_pool_metadata_unref(&value);
+      break;
+    }
+
+    case 34:
+    {
+      cardano_bls_key_t* value = NULL;
+      code                     = build_bls_key(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_bls_key(value, &bytes);
+      cardano_bls_key_unref(&value);
+      break;
+    }
+
+    case 35:
+    {
+      cardano_pool_owners_t* value = NULL;
+      code                         = build_pool_owners(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_pool_owners(value, &bytes);
+      cardano_pool_owners_unref(&value);
+      break;
+    }
+
+    case 36:
+    {
+      cardano_relays_t* value = NULL;
+      code                    = build_relays(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_relays(value, &bytes);
+      cardano_relays_unref(&value);
+      break;
+    }
+
+    case 37:
+    {
+      cardano_pool_params_t* value = NULL;
+      code                         = build_pool_params(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_pool_params(value, &bytes);
+      cardano_pool_params_unref(&value);
+      break;
+    }
+
+    case 38:
+    {
+      cardano_mir_cert_t* value = NULL;
+      code                      = build_mir_cert(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_mir_cert(value, &bytes);
+      cardano_mir_cert_unref(&value);
+      break;
+    }
+
     case 30:
     {
       cardano_voting_procedures_t* value = NULL;
@@ -1485,6 +1582,86 @@ cometa_lean_component_decode(uint8_t family, b_lean_obj_arg bytes)
   lean_object*    fields = NULL;
   switch (family)
   {
+    case 31:
+    {
+      cardano_unit_interval_t* value = NULL;
+      code                           = parse_unit_interval(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_unit_interval(value, &fields);
+      cardano_unit_interval_unref(&value);
+      break;
+    }
+
+    case 32:
+    {
+      cardano_relay_t* value = NULL;
+      code                   = parse_relay(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_relay(value, &fields);
+      cardano_relay_unref(&value);
+      break;
+    }
+
+    case 33:
+    {
+      cardano_pool_metadata_t* value = NULL;
+      code                           = parse_pool_metadata(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_pool_metadata(value, &fields);
+      cardano_pool_metadata_unref(&value);
+      break;
+    }
+
+    case 34:
+    {
+      cardano_bls_key_t* value = NULL;
+      code                     = parse_bls_key(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_bls_key(value, &fields);
+      cardano_bls_key_unref(&value);
+      break;
+    }
+
+    case 35:
+    {
+      cardano_pool_owners_t* value = NULL;
+      code                         = parse_pool_owners(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_pool_owners(value, &fields);
+      cardano_pool_owners_unref(&value);
+      break;
+    }
+
+    case 36:
+    {
+      cardano_relays_t* value = NULL;
+      code                    = parse_relays(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_relays(value, &fields);
+      cardano_relays_unref(&value);
+      break;
+    }
+
+    case 37:
+    {
+      cardano_pool_params_t* value = NULL;
+      code                         = parse_pool_params(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_pool_params(value, &fields);
+      cardano_pool_params_unref(&value);
+      break;
+    }
+
+    case 38:
+    {
+      cardano_mir_cert_t* value = NULL;
+      code                      = parse_mir_cert(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_mir_cert(value, &fields);
+      cardano_mir_cert_unref(&value);
+      break;
+    }
+
     case 30:
     {
       cardano_voting_procedures_t* value = NULL;

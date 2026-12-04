@@ -103,10 +103,10 @@ def run : IO Unit := do
   reject (Certificate.ofCbor (← hex malformed)) "extra certificate element"
   reject (Certificates.ofCbor (← hex ("81" ++ malformed))) "nested extra certificate element"
   let mir ← native (Certificate.ofCbor (← hex "8206820001"))
-  check (mir.kind == 6 && mir.view.isNone) "opaque MIR retained"
+  check (mir.kind == 6 && mir.view.isSome) "typed MIR retained"
   let poolHex := "8a03" ++ h ++ h32 ++ "0000d81e820001581de0" ++ hash.toHex ++ "d901028080f6"
   let pool ← native (Certificate.ofCbor (← hex poolHex))
-  check (pool.kind == 3 && pool.view.isNone && Hex.ofBytes pool.toCbor == poolHex) "opaque pool retained"
+  check (pool.kind == 3 && pool.view.isSome && Hex.ofBytes pool.toCbor == poolHex) "typed pool retained"
   let maximum ← native (Certificate.create (.registerDrep cred 18446744073709551615 none))
   check (Hex.ofBytes maximum.toCbor == "8410" ++ c ++ "1bfffffffffffffffff6") "UInt64 deposit maximum"
   let longAnchor ← native (Anchor.create (String.ofList (List.replicate 128 'a')) hash32)

@@ -50,7 +50,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding implemented; VM operations remain open |
 | Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; wallet signing and contextual purpose association remain open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
-| Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; seventeen typed certificate alternatives and native certificate indices; pool registration/MIR typed views, pools and BLS fields remain open |
+| Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; actions/proposals, constitution and parameter changes remain open |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | Missing |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Missing |
@@ -346,8 +346,8 @@ delegation and voting workflow. This does not close all ledger-component parity.
 | Certificate kinds 11, 12, 13 | `stakeRegistrationDelegation/voteRegistrationDelegation/stakeVoteRegistrationDelegation` | Native constructor ordering versus serialized field ordering tested independently |
 | Certificate kinds 14, 15 | `authCommitteeHot/resignCommitteeCold` | Cold/hot credentials and optional metadata anchor |
 | Certificate kinds 16, 17, 18 | `registerDrep/unregisterDrep/updateDrep` | Deposits/refunds through UInt64 maximum; present/absent anchors |
-| Certificate kinds 3, 6 | `Certificate.ofCbor/toCbor`, `kind`, `view = none` | Exact opaque pool/MIR imports only; typed construction, pool data and MIR fields remain required |
-| `cardano_certificate_set_*`, body key 4 setters/getters | `Certificates.ofList/ofCbor/toCbor`, `TransactionBody.Config.certificates` | All seventeen variants together; order/duplicate retention; writer always emits tag 258; exact imported body cache preserved |
+| Certificate kinds 3, 6 | `CertificateView.poolRegistration/mir`, `Certificate.create/ofCbor/toCbor` | Complete typed native variants; pool and MIR evidence below |
+| `cardano_certificate_set_*`, body key 4 setters/getters | `Certificates.ofList/ofCbor/toCbor`, `TransactionBody.Config.certificates` | All nineteen native variants; order/duplicate retention; writer always emits tag 258; exact imported body cache preserved |
 | `cardano_voter_new`, kinds 0–4 | `Voter.committee/drep/stakePool` | Both credential kinds for committee/DRep; key-only pool voters |
 | `cardano_governance_action_id_new`, `cardano_voting_procedure_new`, vote kinds 0–2 | `GovernanceActionId`, `VotingEntry`, `Vote.no/yes/abstain` | Multiple actions per voter, optional anchor, literal map vector |
 | `cardano_voting_procedures_*`, body key 19 setters/getters | `VotingProcedures.ofList/ofCbor/toCbor`, `TransactionBody.Config.votingProcedures` | Unique voter/action pairs before insertion and on import, native map order, present-empty versus absent, pure `identities_unique` theorem |
@@ -369,7 +369,33 @@ or construction. Empty per-voter
 maps are rejected because native parsing drops them. Empty outer voting maps remain
 supported. Anchors reject embedded NULs before the native parser can truncate URLs.
 
-The remaining ledger work is still required: typed pool registration/MIR, pool
-parameters/relays/owners/BLS, all proposal/action/constitution types, full protocol
+The remaining ledger work is still required: all proposal/action/constitution types, full protocol
 parameters/updates, contextual subtransactions, guards/deposits/balance intervals,
 remaining purpose mappings and explicit frame selection.
+
+## Pool and MIR implementation evidence
+
+| Native boundary | Public Lean API | Evidence and limits |
+| --- | --- | --- |
+| `cardano_unit_interval_new/from_cbor/to_cbor`, numerator/denominator getters | `UnitInterval.ofFraction/ofCbor/toCbor` | Positive denominator and numerator ≤ denominator proofs, rational-tag vector, non-reduced fractions; C accepts invalid margins, so Lean validates both creation and import |
+| `cardano_ipv4_new`, `cardano_ipv6_new` and byte getters in relay construction | `IPv4.ofBytes`, `IPv6.ofBytes`, `bytes` | 4/16-byte width proofs, both families and absence; standalone native IP text conversion remains unbound |
+| All three relay variant constructors, envelope and getters | `RelayView`, `Relay.create/ofCbor/toCbor` | Optional ports including zero/65535, IPv4/IPv6/both/neither, DNS host/service variants, UTF-8/NUL and byte bounds, malformed nested cleanup |
+| `cardano_relays_new/add/get/from_cbor/to_cbor` | `Relays.ofList/ofCbor/toCbor` | Ordered list, duplicate endpoints retained, all alternatives together |
+| `cardano_pool_metadata_new/from_cbor/to_cbor` and URL/hash getters | `PoolMetadata.create/ofCbor/toCbor` | 0–128-byte native URL range, checked 32-byte content hash, no remote hash verification; embedded NUL rejected before native truncation |
+| `cardano_bls_key_new/from_cbor/to_cbor` and buffer getters | `BlsKey.create/ofCbor/toCbor` | 96/48-byte length proofs and literal synthetic vector; no possession/subgroup verification |
+| `cardano_pool_owners_new/add/get/from_cbor/to_cbor` | `PoolOwners.ofList/ofCbor/toCbor`, `hashes_unique` | Unique 28-byte owner hashes checked before insertion and after import; native order and tagged reconstruction |
+| `cardano_pool_params_new`, BLS setter, all field getters and embedded-group codecs | `PoolParameters.Config/create/ofCborGroup/toCborGroup`, `view` | All ten semantic fields, nine/ten-item native group, explicit-null BLS import preserved but normalized on reconstruction, reward-address preflight, UInt64 amounts |
+| `cardano_pool_registration_cert_new/get_params`, generic certificate constructor | `CertificateView.poolRegistration`, `Certificate.create/ofCbor` | Legacy and BLS-extended vectors, exact nonminimal imports, complete body assembly and certificate purpose lookup |
+| `cardano_mir_to_pot_cert_new` and getters | `MirView.toOtherPot`, `Mir.create/ofCbor/toCbor` | Reserves/treasury sources, zero through UInt64 maximum; no authority or accounting-state claim |
+| `cardano_mir_to_stake_creds_cert_new/insert/get_key_value_at` | `MirRewards.ofList/total`, `MirView.toStakeCredentials` | Unique key/script credentials, exact indexed observations, pure uniqueness proof and unbounded sum; negative adjustments rejected by native UInt64 codec |
+| `cardano_mir_cert_new_to_other_pot/new_to_stake_creds`, typed casts, generic certificate constructor | `CertificateView.mir` | Both alternatives in full certificates/bodies, exact imported bytes and typed views |
+
+`Tests/Pools.lean` contains literal constructor vectors, each truncated prefix,
+trailing items, optional/null/BLS fields, URL/DNS/port/hash bounds, duplicate owner
+and MIR-key failures, native getter reconstruction, malformed nested relays and
+metadata, payment-address reward rejection, and repeated ownership paths. The
+privacy suite checks every new private constructor and record-update boundary.
+`BuildPoolRegistration` is the twelfth clean/package consumer workflow; both its
+legacy and extended paths are exercised. All fixtures are public synthetic data.
+Validation is offline Linux x86_64. Textual IP utilities, era/state checks and
+native signed-MIR support are not inferred from these construction bindings.
