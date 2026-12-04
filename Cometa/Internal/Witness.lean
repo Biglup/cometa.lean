@@ -17,7 +17,7 @@ limitations under the License.
 
 import Cometa.Internal.Component
 
-/-! Borrowed-input native key-witness operations. All references stay inside C;
+/-! Borrowed-input native witness, commitment and assembly operations. All references stay inside C;
 only copied encodings and native verification results cross the boundary.
 -/
 
@@ -48,5 +48,25 @@ opaque transactionScripts (transaction : @& ByteArray) : EIO UInt32 Component
 @[extern "cometa_lean_transaction_apply_scripts"]
 opaque transactionApplyScripts (transaction : @& ByteArray) (scripts : @& List ByteArray)
     (tagged : Bool) : EIO UInt32 ByteArray
+
+/-- Compute the native script-data hash; empty bytes represent no commitment. -/
+@[extern "cometa_lean_script_data_hash"]
+opaque scriptDataHash (witnesses models : @& ByteArray) : EIO UInt32 ByteArray
+
+/-- Extract the native complete witness-set encoding. -/
+@[extern "cometa_lean_transaction_witnesses"]
+opaque transactionWitnesses (transaction : @& ByteArray) : EIO UInt32 ByteArray
+
+/-- Assemble and check a complete native transaction without rewriting the body. -/
+@[extern "cometa_lean_assemble_transaction"]
+opaque assembleTransaction (body witnesses auxiliary : @& ByteArray) (valid : Bool) : EIO UInt32 ByteArray
+
+/-- Get the cached body encoding through the native getter. -/
+@[extern "cometa_lean_transaction_body"]
+opaque transactionBody (transaction : @& ByteArray) : EIO UInt32 ByteArray
+
+/-- Native canonical position of an existing redeemer pointer. -/
+@[extern "cometa_lean_redeemer_index"]
+opaque redeemerIndex (transaction : @& ByteArray) (tag : UInt8) (index : UInt64) : EIO UInt32 UInt64
 
 end Cometa.Internal

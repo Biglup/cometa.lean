@@ -250,3 +250,82 @@ example (before : ScriptWitnesses) (additions : List Script) (result : ScriptWit
 /-- error: Unknown constant `Cometa.ScriptWitnesses.mk` -/
 #guard_msgs in
 #check ScriptWitnesses.mk
+
+example (set : BootstrapWitnessSet) : set.identities.Nodup := set.identities_unique
+example (set : DatumSet) : set.identities.Nodup := set.identities_unique
+example (set : Redeemers) : set.identities.Nodup := set.identities_unique
+example (observed expected : Option (Hash 32))
+    (success : (WitnessSet.checkCommitment observed expected).isOk = true) : observed = expected :=
+  WitnessSet.checkCommitment_sound observed expected success
+example (before additions result : WitnessSet)
+    (success : (WitnessSet.checkMerge before additions result).isOk = true) :
+    WitnessSet.MergeResult before additions result := WitnessSet.checkMerge_sound before additions result success
+
+/-- error: Unknown constant `Cometa.BootstrapWitness.mk` -/
+#guard_msgs in
+#check BootstrapWitness.mk
+
+/-- error: Unknown constant `Cometa.BootstrapWitnessSet.mk` -/
+#guard_msgs in
+#check BootstrapWitnessSet.mk
+
+/-- error: Unknown constant `Cometa.DatumSet.mk` -/
+#guard_msgs in
+#check DatumSet.mk
+
+/-- error: Unknown constant `Cometa.Redeemer.mk` -/
+#guard_msgs in
+#check Redeemer.mk
+
+/-- error: Unknown constant `Cometa.Redeemers.mk` -/
+#guard_msgs in
+#check Redeemers.mk
+
+/-- error: Unknown constant `Cometa.CostModels.mk` -/
+#guard_msgs in
+#check CostModels.mk
+
+/-- error: Unknown constant `Cometa.WitnessSet.mk` -/
+#guard_msgs in
+#check WitnessSet.mk
+
+/-- info: true -/
+#guard_msgs in
+#eval (do
+  let datum ← EncodedPlutusData.ofData (.integer 1)
+  let datums ← DatumSet.ofList [datum]
+  let witnesses ← WitnessSet.create { datums := some datums }
+  let models ← CostModels.ofList []
+  return (← witnesses.scriptDataHash models).isSome : EIO Error Bool).toIO (IO.userError ∘ toString)
+
+/-- error: invalid {...} notation, constructor for `BootstrapWitness` is marked as private -/
+#guard_msgs in
+example (value : BootstrapWitness) : BootstrapWitness := { value with attributes := ByteArray.empty }
+
+/-- error: invalid {...} notation, constructor for `BootstrapWitnessSet` is marked as private -/
+#guard_msgs in
+example (value : BootstrapWitnessSet) : BootstrapWitnessSet := { value with witnesses := [] }
+
+/-- error: invalid {...} notation, constructor for `DatumSet` is marked as private -/
+#guard_msgs in
+example (value : DatumSet) : DatumSet := { value with datums := [] }
+
+/-- error: invalid {...} notation, constructor for `Redeemer` is marked as private -/
+#guard_msgs in
+example (value : Redeemer) : Redeemer := { value with index := 0 }
+
+/-- error: invalid {...} notation, constructor for `Redeemers` is marked as private -/
+#guard_msgs in
+example (value : Redeemers) : Redeemers := { value with redeemers := [] }
+
+/-- error: invalid {...} notation, constructor for `CostModels` is marked as private -/
+#guard_msgs in
+example (value : CostModels) : CostModels := { value with models := [] }
+
+/-- error: invalid {...} notation, constructor for `WitnessSet` is marked as private -/
+#guard_msgs in
+example (value : WitnessSet) : WitnessSet := { value with keys := none }
+
+/-- error: invalid {...} notation, constructor for `ScriptWitnesses` is marked as private -/
+#guard_msgs in
+example (value : ScriptWitnesses) : ScriptWitnesses := { value with scripts := [] }

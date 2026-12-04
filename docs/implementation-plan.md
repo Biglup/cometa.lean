@@ -264,55 +264,64 @@ execution or ledger validity. `AttachScriptWitnesses` is a complete file-based
 workflow using public synthetic fixtures. Bootstrap witnesses, datum/redeemer
 assembly and script-data commitments remain open, along with the other scope below.
 
+## Complete witness assembly delivery group
+
+Implemented bootstrap witnesses/sets, datum sets, all seven redeemer purposes and
+execution budgets, native cost-model maps/selection, complete witness construction,
+all-family checked merging, native script-data hashes and commitment-checked
+transaction assembly/replacement. Exact native body extraction and canonical
+redeemer-position lookup support inspection. Existing signature verification is
+extended to public bootstrap signatures. Two complete file workflows exercise
+Plutus assembly and external bootstrap attachment.
+
+The merge validator proves membership preservation and absence of extra observed
+members across every witness family. Collection uniqueness and commitment equality
+are kernel-checked properties of the actual snapshots. Native codecs, cryptography,
+script execution, authority and ledger acceptance are not asserted as axioms.
+
+Validation on Linux x86_64 passed the native integration suite, interpreter and
+constructor-privacy checks, kernel checking of all new modules, all ten clean-source
+consumer examples, 17 packaging tests, source/format/workflow checks and Valgrind
+with zero errors and no definite leaks. Live networks and other platforms are not
+claimed. Documentation and packaged-consumer checks are repeated by CI.
+
 ## Remaining implementation sequence
 
-All stages below are required for completion. The sequence keeps each PR testable;
-it does not defer less common transaction capabilities indefinitely.
+Delivery is grouped by complete capabilities, not one PR per type or C function.
+Keep related types, constructors, inspection, validation, examples and coverage in
+one reviewable PR. Split a group only for a concrete dependency or reviewability
+reason; do not create a new PR merely because another bound type is introduced.
+The following are delivery groups, not a promise that arbitrary scope can bypass
+validation or fit a fixed line count.
 
-1. **Complete values, scripts, and outputs.** Policy IDs, arbitrary byte asset names,
-   unsigned output quantities versus signed mint/burn quantities, checked values,
-   all Plutus data constructors, datum hashes/inline data, native scripts and every
-   pinned Plutus version, and reference scripts. Preserve encoding where identity
-   depends on it. Complete construction, serialization and semantic decoding for
-   these components; native construction and decoding are implemented above.
-2. **Complete transaction components and assembly.** UTxOs, spending/reference/
-   collateral inputs, all body fields, withdrawals, metadata and auxiliary data,
-   witnesses/redeemers, protocol parameters/updates, every certificate/governance
-   variant, and contextual/subtransaction fields. Provide complete typed builders
-   independently of balancing convenience functions. Core native body assembly is
-   implemented above; complete the remaining typed families next. Retain era/context
-   checks and the distinction between absent and empty fields.
-3. **Public extension contracts and concrete native instances.** Introduce ordinary
-   Lean structures of functions for providers, evaluators, selectors, and signers.
-   Publish typed requests/results and explicit errors. Wrap C largest-first and
-   random-improve selectors, native top-level/subtransaction evaluators, the C
-   provider-backed evaluator, and C provider implementations supplied through the
-   supported adapter boundary. Support custom Lean implementations and bridging
-   them into native builders. Test callback lifetimes, errors, and cleanup.
-4. **Proof-oriented validation of actual instances.** Define pure specifications
-   and executable validators with kernel-checked soundness proofs. Run the real C
-   instances from Lean, validate their returned snapshots, and expose checked
-   results where properties are decidable. Run the same conformance suite against
-   C-backed and custom instances. Keep finite execution evidence distinct from
-   universal correctness of the C algorithms; see the proof contract below.
-5. **Encrypted wallets and scoped signing.** Match the other bindings' encrypted
-   wallet format, derivation and signing features. Support prompt-based passwords,
-   explicit secret cleanup, witness merging, external signers, and preservation of
-   unchanged body bytes. Test public vectors and wrong-password/error paths.
-6. **Balancing and end-to-end workflows.** Inject provider, evaluator, coin selector,
-   and signer explicitly. Cover coin/asset conservation, implicit deposits/refunds,
-   minimum ada, all fee components, collateral, budget/commitment recalculation,
-   change and bounded convergence. Build/sign/submit/confirm examples must unlock
-   an encrypted wallet and show the main workflow in one file. Include advanced
-   script, governance, and contextual transactions, not just payments.
-7. **Provider implementations and full parity validation.** Cover Blockfrost, Koios,
-   Kupmios, Hydra, and the supported native-provider adapter. Exercise every query
-   and effect, pagination, absence, errors, timeouts, and unsupported capabilities.
-   Compare serialized fields, hashes, fees, selection, and evaluation with the
-   pinned native implementation and other bindings. Run preprod and a
-   preprod-backed Hydra deployment where those features are supported; use
-   appropriate ledger fixtures for features not activated there.
-8. **Release readiness.** Close every required coverage gap, match the other
-   bindings' example workflows, complete native/custom adapter conformance and
-   proof checks, audit platform support, and publish accurate feature/version
-   coverage. No partial milestone is advertised as full transaction parity.
+1. **Complete ledger components and body assembly.** Bind the remaining body
+   fields, all certificates and governance variants, protocol parameters/updates,
+   staking/pool/BLS data, contextual/subtransaction families, guards/deposits and
+   account-balance requirements. Include native canonical purpose-index mappings
+   for those objects and explicit frame/encoding selection. Preserve era/context
+   distinctions and complete typed construction independently of balancing.
+2. **Extension contracts and native execution services.** Deliver provider,
+   evaluator, coin-selector and signer contracts together with audited concrete
+   native adapters. Cover C largest-first/random-improve selectors, top-level and
+   subtransaction evaluators, provider-backed evaluation and the supported native
+   provider adapter. Test custom Lean callbacks, cleanup and errors. Add proved
+   validators for actual returned snapshots and shared native/custom conformance.
+3. **Wallets and signing workflows.** Encrypted-wallet interoperability, derivation,
+   all supported signing paths, external/hardware signer injection, scoped secret
+   cleanup and complete signed examples. Include public vectors, wrong-password
+   paths, preservation and authority/required-signer checks where context permits.
+4. **Balancing and full transaction workflows.** Combine fee/minimum-ada and
+   execution/reference-script calculations, deposits/refunds, mint/withdrawal
+   accounting, coin/asset conservation, change, collateral, witness estimation,
+   evaluation/budget/commitment updates and bounded convergence. Cover script,
+   governance and contextual workflows through injected services and signers.
+5. **Provider completeness and live conformance.** Complete Blockfrost, Koios,
+   Kupmios, Hydra and supported native-provider capabilities together with
+   pagination, absence, errors, timeouts and unsupported-operation handling. Run
+   preprod and a preprod-backed Hydra deployment where supported; use ledger
+   fixtures for capabilities not activated there. Compare other bindings and the
+   pinned native baseline across serialization, hashes, fees and evaluation.
+6. **Parity and release readiness.** Close every required coverage row, verify
+   native/custom proof and conformance evidence, complete user workflows, audit
+   platforms and publish accurate feature/version coverage. No partial milestone
+   is advertised as full transaction parity.

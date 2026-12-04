@@ -72,6 +72,10 @@ input_file scriptWitnessSource where
   path := "cbits" / "cometa_script_witnesses.h"
   text := true
 
+input_file witnessAssemblySource where
+  path := "cbits" / "cometa_witness_assembly.h"
+  text := true
+
 target nativeLibrary _pkg : Dynlib := do
   let file ← nativeLibraryFile.fetch
   file.mapM fun path => do
@@ -80,6 +84,7 @@ target nativeLibrary _pkg : Dynlib := do
 target bridgeObject pkg : FilePath := do
   let source ← bridgeSource.fetch
   let components ← componentSource.fetch
+  let witnessAssembly ← witnessAssemblySource.fetch
   let scriptWitness ← scriptWitnessSource.fetch
   let keyWitness ← keyWitnessSource.fetch
   let auxiliary ← auxiliarySource.fetch
@@ -92,6 +97,8 @@ target bridgeObject pkg : FilePath := do
     #["-fPIC", "-std=c11", "-Wall", "-Wextra", "-Werror"] "cc" do
       let _ ← components.await
       addTrace components.getTrace
+      let _ ← witnessAssembly.await
+      addTrace witnessAssembly.getTrace
       let _ ← scriptWitness.await
       addTrace scriptWitness.getTrace
       let _ ← keyWitness.await
@@ -128,7 +135,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Auxiliary, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -157,3 +164,9 @@ lean_exe attachKeyWitnesses where
 
 lean_exe attachScriptWitnesses where
   root := `Examples.AttachScriptWitnesses
+
+lean_exe buildPlutusTransaction where
+  root := `Examples.BuildPlutusTransaction
+
+lean_exe attachBootstrapWitnesses where
+  root := `Examples.AttachBootstrapWitnesses
