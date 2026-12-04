@@ -303,6 +303,23 @@ The eleventh consumer workflow, all-variant vectors, malformed-child ownership
 regressions, native purpose-order checks and pure uniqueness/privacy checks are
 included in this PR.
 
+## Pool registration and MIR delivery
+
+Completed the remaining two native certificate variants in one bundle: typed pool
+parameters, all three relay alternatives and IP widths, unique owners, metadata,
+checked margins, optional public BLS material, both MIR forms and unique reward
+maps. Pool/MIR imports now expose typed views through the existing certificate
+API. The complete registration example constructs legacy or extended certificates
+with an explicit deposit and fee, bringing consumer coverage to twelve workflows.
+
+Native parameter groups retain their embedded-sequence representation. Imported
+null-BLS and nonminimal encodings are exact; reconstruction may normalize them.
+BLS handling checks lengths only, and the pinned MIR codec supports unsigned
+amounts only. These limits remain explicit in the coverage matrix. The first
+ledger-component group still includes proposals/actions/constitutions, protocol
+parameters/updates, contextual body families and explicit frame selection; this
+bundle does not claim full transaction parity.
+
 ## Remaining implementation sequence
 
 Delivery is grouped by complete capabilities, not one PR per type or C function.

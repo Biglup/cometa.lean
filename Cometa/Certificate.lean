@@ -16,10 +16,11 @@ limitations under the License.
 -/
 
 import Cometa.Governance
+import Cometa.Pool
+import Cometa.Mir
 
 /-! Typed staking, delegation, DRep and committee certificates. Native constructors
-and getters implement all supported alternatives. Pool registration and MIR remain
-importable as exact native encodings with no typed view yet. No authority, deposit
+and getters implement all nineteen native alternatives, including pools and MIR. No authority, deposit
 sufficiency or era-validity claim follows from construction. -/
 namespace Cometa
 
@@ -29,6 +30,10 @@ namespace Cometa
 epochs are absolute epoch numbers. Hash roles are determined by each constructor.
 -/
 inductive CertificateView where
+  /-- Pool registration, including optional BLS public material. -/
+  | poolRegistration (parameters : PoolParameters)
+  /-- Move instantaneous rewards between pots or to credentials. -/
+  | mir (certificate : Mir)
   /-- Native stake registration certificate. -/
   | stakeRegistration (credential : Credential)
   /-- Native stake deregistration certificate. -/
@@ -64,12 +69,12 @@ inductive CertificateView where
   /-- Native update drep certificate. -/
   | updateDrep (credential : Credential) (anchor : Option Anchor)
 
-/-- Native certificate retaining exact bytes, including unmodeled alternatives. -/
+/-- Native certificate retaining exact bytes, including nonminimal imported encodings. -/
 structure Certificate where
   private mk ::
   /-- Ledger certificate discriminator (0–18). -/
   kind : UInt64
-  /-- Typed fields; absent only for pool registration (3) and MIR (6). -/
+  /-- Typed fields; present for all nineteen currently supported native variants. -/
   view : Option CertificateView
   private cbor : ByteArray
 
@@ -114,11 +119,14 @@ private def readView : Internal.Component → EIO Error (Option CertificateView)
     return some (.unregisterDrep (← Credential.ofCbor b0) n1)
   | .node 18 _ _ _ _ [.node _ _ b0 _ _ _, .node k1 _ b1 _ _ _] =>
     return some (.updateDrep (← Credential.ofCbor b0) (← if k1 == 0 then pure none else pure (some (← Anchor.ofCbor b1))))
-  | .node 3 _ _ _ _ [] | .node 6 _ _ _ _ [] => return none
+  | .node 3 _ bytes _ _ [] => return some (.poolRegistration (← PoolParameters.ofCborGroup bytes))
+  | .node 6 _ bytes _ _ [] => return some (.mir (← Mir.ofCbor bytes))
   | _ => throw (.invalidInput "Invalid native certificate snapshot")
 
 private def toNative (view : CertificateView) : EIO Error Internal.Component := do
   let (kind, children) ← match view with
+    | .poolRegistration parameters => pure (3, [field parameters.toCborGroup])
+    | .mir certificate => pure (6, [field certificate.toCbor])
     | .stakeRegistration credential => pure (0, [field (← credential.toCbor)])
     | .stakeDeregistration credential => pure (1, [field (← credential.toCbor)])
     | .stakeDelegation credential poolKeyHash => pure (2, [field (← credential.toCbor), field poolKeyHash.bytes])
@@ -149,13 +157,13 @@ private def toNative (view : CertificateView) : EIO Error Internal.Component := 
 
 -- DEFINITIONS ----------------------------------------------------------------
 
-/-- Parse a native certificate. Pool registration and MIR retain bytes with no view. -/
+/-- Parse a native certificate and copy a typed view of every supported variant. -/
 def ofCbor (bytes : ByteArray) : EIO Error Certificate := do
   let fields ← (Internal.componentDecode 28 bytes).adapt (.native "Certificate.ofCbor")
   let .node kind _ _ _ _ _ := fields
   return ⟨kind, ← readView fields, bytes⟩
 
-/-- Construct one of the seventeen typed certificate alternatives natively. -/
+/-- Construct one of the nineteen typed certificate alternatives natively. -/
 def create (view : CertificateView) : EIO Error Certificate := do
   let bytes ← (Internal.componentEncode 28 (← toNative view)).adapt (.native "Certificate.create")
   ofCbor bytes

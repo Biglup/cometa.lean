@@ -55,6 +55,7 @@ def verify(source: Path, consumer: Path) -> None:
     shutil.copyfile(source / "Examples/BuildPlutusTransaction.lean", consumer / "PlutusMain.lean")
     shutil.copyfile(source / "Examples/AttachBootstrapWitnesses.lean", consumer / "BootstrapMain.lean")
     shutil.copyfile(source / "Examples/BuildGovernanceTransaction.lean", consumer / "GovernanceMain.lean")
+    shutil.copyfile(source / "Examples/BuildPoolRegistration.lean", consumer / "PoolMain.lean")
     (consumer / "lakefile.lean").write_text(
         "import Lake\nopen Lake DSL\npackage consumer\n"
         f"require cometa from {json.dumps(str(source))}\n"
@@ -68,7 +69,8 @@ def verify(source: Path, consumer: Path) -> None:
         "lean_exe attachScriptWitnesses where\n  root := `ScriptWitnessMain\n"
         "lean_exe buildPlutusTransaction where\n  root := `PlutusMain\n"
         "lean_exe attachBootstrapWitnesses where\n  root := `BootstrapMain\n"
-        "lean_exe buildGovernanceTransaction where\n  root := `GovernanceMain\n", encoding="utf-8")
+        "lean_exe buildGovernanceTransaction where\n  root := `GovernanceMain\n"
+        "lean_exe buildPoolRegistration where\n  root := `PoolMain\n", encoding="utf-8")
     address = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
     subprocess.run(["lake", "exe", "inspect", address, "2000000"], cwd=consumer, check=True)
     subprocess.run(["lake", "exe", "inspectTransaction",
@@ -96,6 +98,13 @@ def verify(source: Path, consumer: Path) -> None:
                     str(source / "Examples/empty-cost-models.cbor.hex")], cwd=consumer, check=True)
     subprocess.run(["lake", "exe", "buildGovernanceTransaction", str(source / "Examples/utxo.cbor.hex"),
                     "11" * 28, "22" * 32, "0", "2000000", "170000"], cwd=consumer, check=True)
+    subprocess.run(["lake", "exe", "buildPoolRegistration", str(source / "Examples/utxo.cbor.hex"),
+                    "11" * 28, "22" * 32, reward, "11" * 28, "relay.example", "1000000",
+                    "340000000", "1", "20", "2000000", "170000"], cwd=consumer, check=True)
+    subprocess.run(["lake", "exe", "buildPoolRegistration", str(source / "Examples/utxo.cbor.hex"),
+                    "11" * 28, "22" * 32, reward, "11" * 28, "relay.example", "1000000",
+                    "340000000", "1", "20", "2000000", "170000",
+                    str(source / "Examples/pool-bls.cbor.hex")], cwd=consumer, check=True)
     print("Clean-source downstream consumer passed (automatic native setup)")
 
 

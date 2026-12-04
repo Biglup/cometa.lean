@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -49,11 +49,15 @@ lake env leanchecker Cometa.WitnessSet
 lake env leanchecker Cometa.Governance
 lake env leanchecker Cometa.Certificate
 lake env leanchecker Cometa.Voting
+lake env leanchecker Cometa.UnitInterval
+lake env leanchecker Cometa.Relay
+lake env leanchecker Cometa.Pool
+lake env leanchecker Cometa.Mir
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -537,7 +541,7 @@ parser would discard. All production codecs remain native.
 
 The native certificate writer always emits tag 258 and preserves duplicates/order.
 The Lean collection does not imply ledger uniqueness. Pool-registration and MIR
-imports retain exact bytes with an absent typed view. Native body serialization can
+imports retain exact bytes and now expose typed views. Native body serialization can
 normalize nested encodings on reconstruction; imported body assembly retains its
 cache. Certificate lookup matches native serialized contents and returns the first
 match. Voter purpose ordering is delegated to the native ledger-order routine and
@@ -550,3 +554,44 @@ owned EIO result. The existing Component ABI remains unchanged. The independent
 body-hash vector uses Python `hashlib.blake2b(bytes.fromhex(body), digest_size=32)`.
 The new tests remain offline conformance evidence, with constructor privacy and the
 voting uniqueness theorem checked separately from native execution.
+
+## Pool and MIR adapter audit
+
+`cbits/cometa_pool.h` is a tracked Lake input, included after reward helpers and
+before governance certificate wrappers. Component families 31–38 retain the same
+Lean 4.36 ABI: unboxed UInt8 family, borrowed Component/ByteArray, erased world,
+and owned EIO result. Generated `Cometa/Internal/Component.c` was checked again.
+The positional snapshot helper is shared with the certificate adapter; no native
+pointer crosses into Lean.
+
+The pinned source audit covers `pool_params/{pool_params,pool_owners,pool_metadata,
+bls_key,relay,relays,single_host_addr_relay,single_host_name_relay,
+multi_host_name_relay,ipv4,ipv6}.c`, `common/unit_interval.c`, and
+`certs/{pool_registration_cert,mir_cert,mir_to_pot_cert,mir_to_stake_creds_cert}.c`
+at revision `a6f659d780f17b60ebafa170af919cca8173df09`. Constructors/setters retain
+children; object/list/indexed-map getters acquire references. Scalar port pointers
+are borrowed while the relay lives. Copied buffers outlive released native owners,
+and reused locals are reset after unref on shared cleanup paths.
+
+Pool metadata URL-size getters exclude the NUL terminator, while relay DNS-size
+getters include it. The adapter follows each contract separately. Native-reader
+preflights reject embedded NULs before parser truncation and apply the existing
+reward-address guard inside parameter groups and pool certificates. Relay wrapper
+and collection parsers can hide a child allocated before a malformed ending;
+preflight invokes each concrete native relay reader and releases its output on
+success or failure. The body/full-transaction certificate guard invokes the pool
+group guard before native parent parsing. Field codecs and writers remain native.
+
+Pool parameters are an embedded CBOR sequence, not one array item. The native
+reader/writer and complete-input check handle that sequence directly. Explicit
+null BLS slots are retained in imported Lean bytes; native reconstruction omits
+them. Certificate/body imports retain their outer exact bytes. The native rational
+constructor permits zero denominators and values above one; Lean's `UnitInterval`
+rejects those and supplies kernel-checked bounds for accepted values.
+
+MIR's indexed getter returns each credential/UInt64 pair without key-based lookup,
+so duplicates remain visible until Lean rejects them. Both native MIR alternatives
+are bound, but this pinned codec cannot read negative reward adjustments. No
+parallel Lean codec is introduced to hide that baseline limitation. BLS fixtures
+are synthetic public bytes: length checking is not cryptographic verification.
+Tests exercise native malformed/truncated paths independently from pure invariants.
