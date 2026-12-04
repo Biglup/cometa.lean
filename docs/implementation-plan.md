@@ -248,6 +248,22 @@ This completes the external key-witness attachment workflow, not wallet signing 
 full witness parity. Typed bootstrap/script/data/redeemer assembly, signer callbacks,
 secret lifecycle handling and completeness/authorization checks remain required.
 
+## Native script-witness slice
+
+Added `Transaction.scriptWitnesses/addScriptWitnesses` for typed native scripts and
+Plutus V1–V4 programs through native witness-set operations. Checked snapshots reject
+duplicate hashes, expose field presence/tagging and retain native script envelopes.
+Attachment rejects duplicate requests, filters already-present hashes, retains
+existing tags and initializes new sets explicitly. It checks the serialized result's
+body/auxiliary bytes, other native-serialized witness fields, declared validity,
+body ID, original script encodings, tags and exact observed hash union.
+
+The pure `checkMerge_sound` and `hashes_unique` theorems describe checked snapshots;
+they do not establish native hashing correctness, collision resistance, script
+execution or ledger validity. `AttachScriptWitnesses` is a complete file-based
+workflow using public synthetic fixtures. Bootstrap witnesses, datum/redeemer
+assembly and script-data commitments remain open, along with the other scope below.
+
 ## Remaining implementation sequence
 
 All stages below are required for completion. The sequence keeps each PR testable;

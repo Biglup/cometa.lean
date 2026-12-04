@@ -15,6 +15,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -/
 
+import Cometa.Internal.Component
+
 /-! Borrowed-input native key-witness operations. All references stay inside C;
 only copied encodings and native verification results cross the boundary.
 -/
@@ -37,5 +39,14 @@ auxiliary payload, other witness fields and declared validity remain unchanged.
 @[extern "cometa_lean_transaction_apply_vkeys"]
 opaque transactionApplyVkeys (transaction : @& ByteArray) (witnesses : @& ByteArray) :
     EIO UInt32 ByteArray
+
+/-- Snapshot native script collections, including their presence and tagging. -/
+@[extern "cometa_lean_transaction_scripts"]
+opaque transactionScripts (transaction : @& ByteArray) : EIO UInt32 Component
+
+/-- Append scripts using native sets and verify preserved fields after serialization. -/
+@[extern "cometa_lean_transaction_apply_scripts"]
+opaque transactionApplyScripts (transaction : @& ByteArray) (scripts : @& List ByteArray)
+    (tagged : Bool) : EIO UInt32 ByteArray
 
 end Cometa.Internal

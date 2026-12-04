@@ -48,13 +48,13 @@ audit. Reconcile the baseline whenever upstream changes.
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
 | Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native core-body construction and getters for keys 0, 1, 2, 3, 5, 7, 8, 9, 11, 13–18, 21–22; remaining fields listed below |
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding implemented; VM operations remain open |
-| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; bootstrap/script/data/redeemer typed assembly and signing remain open |
+| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; bootstrap/data/redeemer typed assembly and signing remain open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; certificates, pools and BLS fields remain open |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | Missing |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | Missing |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Missing |
-| Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; checked external key-witness attachment; other typed witness families and frame selection remain open |
+| Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; checked external key-witness and script-witness attachment; other typed witness families and frame selection remain open |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Lovelace payment-intention model only |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | Missing |
@@ -291,3 +291,19 @@ fee/evaluation tests, complete single-file workflows, and supported-network test
 Advanced fields must be tested in combination, including contextual transactions;
 isolated constructors alone are insufficient. Preserve licenses, documentation,
 formatting, ABI audits and the existing release/consumer checks throughout.
+
+### Script-witness implementation evidence
+
+| Native boundary | Public Lean API | Evidence / remaining scope |
+| --- | --- | --- |
+| Native witness getters, script-set getters, `cardano_script_new_*`, script codecs and hash | `Transaction.scriptWitnesses`, `ScriptWitnesses.scripts/tagged/hashes` | All five language families, distinct hashes for equal programs across versions, native payload caches, duplicate-hash rejection, absent/empty/tagged/untagged fields |
+| Native set constructors/tag controls and `cardano_witness_set_add_script` | `Transaction.addScriptWitnesses` | Typed script attachment, idempotent existing hashes, duplicate request rejection, native payload/other-field preservation and round-trip result checking |
+| Pure observed hash-union validator | `ScriptWitnesses.checkMerge`, `checkMerge_sound`, `hashes_unique` | Kernel-checked statements about observed hashes, without axioms about C or collision resistance |
+
+Attachment checks the serialized result's exact body/auxiliary bytes, declared
+validity and other native-serialized witness fields. Existing native script
+envelopes must survive unchanged. Outer transaction/witness framing can normalize;
+the native writer omits empty collections. Existing tags are retained for every
+nonempty resulting language, including when an imported empty collection is filled.
+No standalone script-set codec, bootstrap/datums/redeemers builder, script-data
+commitment calculation, evaluation, wallet signing or ledger acceptance is claimed.

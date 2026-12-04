@@ -1172,6 +1172,7 @@ cleanup:
 
 /* Key-witness merging uses body and auxiliary serialization helpers above. */
 #include "cometa_key_witnesses.h"
+#include "cometa_script_witnesses.h"
 
 /* FOREIGN ENTRY POINTS ******************************************************/
 

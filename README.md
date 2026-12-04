@@ -43,7 +43,8 @@ Plutus data. It now constructs checked input sets, UTxOs, core transaction bodie
 reward accounts, withdrawal maps, metadata, auxiliary data, and unsigned transactions
 through cardano-c. Wallets, remaining advanced body
 and witness APIs, balancing, wallet signing, and submission are still being implemented.
-Externally supplied key signatures can now be verified and attached natively. Proofs describe the Lean models and
+Externally supplied key signatures can now be verified and attached natively.
+Native and Plutus V1–V4 script witnesses can also be inspected and attached. Proofs describe the Lean models and
 checked results; they do not verify all cardano-c or ledger execution.
 
 ## Build
@@ -70,6 +71,7 @@ independent-consumer checks, memory checks, and API documentation generation.
 | [InspectTransaction.lean](Examples/InspectTransaction.lean) | Read transaction CBOR, calculate its ID, and inspect its fee, inputs, and output summaries. |
 | [BuildOutput.lean](Examples/BuildOutput.lean) | Construct a multi-asset output, check its encoding through C, and decode its assets, inline datum and reference script. |
 | [BuildTransaction.lean](Examples/BuildTransaction.lean) | Read a supplied UTxO, create payment and change outputs, and assemble an unsigned transaction with explicit fee and validity. |
+| [AttachScriptWitnesses.lean](Examples/AttachScriptWitnesses.lean) | Attach typed native/Plutus script envelopes while preserving body identity and other payloads. |
 | [AttachKeyWitnesses.lean](Examples/AttachKeyWitnesses.lean) | Verify externally supplied key signatures and merge them while preserving the transaction body and other payloads. |
 | [BuildMetadataTransaction.lean](Examples/BuildMetadataTransaction.lean) | Build labeled metadata, commit its native hash, and attach the exact payload to an unsigned transaction. |
 | [WithdrawRewards.lean](Examples/WithdrawRewards.lean) | Add a reward withdrawal to a supplied UTxO and return the combined value, less an explicit fee, in an unsigned transaction. |
@@ -345,5 +347,36 @@ The two signatures verify cryptographically, but this fixture spends a nonexiste
 input. Signature checks do not establish signer completeness, spending authority,
 script execution or ledger acceptance. `VKeyWitnessSet.checkMerge` supplies proved
 contents-preservation evidence for observed results; it does not prove the native
-Ed25519 implementation. Bootstrap/script/data/redeemer construction and wallet
+Ed25519 implementation. Bootstrap/data/redeemer construction and wallet
 signing remain separate implementation work.
+
+### Script witnesses
+
+Attach existing `Script` values as witnesses, independently of auxiliary and reference
+scripts. Script hashes include the language discriminator; repeated hashes in a
+request are rejected, and hashes already present in the transaction are idempotent.
+
+```lean
+let script ← Script.ofNative (.signature keyHash)
+let witnessed ← transaction.addScriptWitnesses [script]
+let snapshot ← witnessed.scriptWitnesses
+```
+
+New collections use CBOR tag 258 by default; pass `false` to create untagged
+collections. Existing tags are retained. Inspection distinguishes absent and empty
+collections through `snapshot.tagged`; native serialization can omit empty fields.
+The checked snapshot has unique script hashes, and the merge validator proves the
+observed hash union. It does not prove collision resistance or native correctness.
+
+The file-based example accepts one or more `[language, script]` envelope files:
+
+```sh
+lake exe attachScriptWitnesses Examples/transaction.cbor.hex \
+  Examples/script-native.cbor.hex Examples/script-plutus-v3.cbor.hex
+```
+
+These are synthetic serialization fixtures. The native script references a public
+test key; the Plutus bytes are an opaque test payload, not an evaluated program.
+Attachment preserves body/auxiliary bytes and checks other native-serialized
+witness fields. It does not compute script-data hashes, add datums/redeemers,
+evaluate scripts, establish spending authority, balance or submit a transaction.
