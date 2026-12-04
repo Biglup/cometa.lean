@@ -926,4 +926,49 @@ cleanup:
   return native_error(code);
 }
 
+/* Borrow two encodings. Native transaction lookup defines purpose order. */
+LEAN_EXPORT lean_obj_res
+cometa_lean_certificate_index(b_lean_obj_arg bytes, b_lean_obj_arg certificate_bytes)
+{
+  cardano_transaction_t* transaction = NULL;
+  cardano_certificate_t* certificate = NULL;
+  cardano_error_t        code;
+  uint64_t               index = 0;
+  TRY(parse_witness_transaction(bytes, &transaction));
+  TRY(parse_certificate(certificate_bytes, &certificate));
+  TRY(cardano_transaction_find_certificate_index(transaction, certificate, &index));
+cleanup:
+  cardano_transaction_unref(&transaction);
+  cardano_certificate_unref(&certificate);
+  if (code == CARDANO_SUCCESS)
+    return lean_io_result_mk_ok(lean_box_uint64(index));
+  return native_error(code);
+}
+
+LEAN_EXPORT lean_obj_res
+cometa_lean_vote_index(b_lean_obj_arg bytes, uint8_t kind, b_lean_obj_arg hash)
+{
+  cardano_transaction_t* transaction = NULL;
+  cardano_credential_t*  credential  = NULL;
+  cardano_voter_t*       voter       = NULL;
+  cardano_error_t        code;
+  uint64_t               index = 0;
+  if (kind > 4)
+    return native_error(CARDANO_ERROR_INVALID_ARGUMENT);
+  lean_object* fields = component_leaf(kind == 1 || kind == 3 ? 1 : 0, 0, copy_bytes(lean_sarray_cptr(hash), lean_sarray_size(hash)));
+  code                = build_credential(fields, &credential);
+  lean_dec(fields);
+  if (code != CARDANO_SUCCESS)
+    goto cleanup;
+  TRY(cardano_voter_new((cardano_voter_type_t)kind, credential, &voter));
+  TRY(parse_witness_transaction(bytes, &transaction));
+  TRY(cardano_transaction_find_vote_index(transaction, voter, &index));
+cleanup:
+  cardano_transaction_unref(&transaction);
+  cardano_credential_unref(&credential);
+  cardano_voter_unref(&voter);
+  if (code == CARDANO_SUCCESS)
+    return lean_io_result_mk_ok(lean_box_uint64(index));
+  return native_error(code);
+}
 #endif

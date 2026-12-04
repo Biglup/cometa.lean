@@ -69,4 +69,12 @@ opaque transactionBody (transaction : @& ByteArray) : EIO UInt32 ByteArray
 @[extern "cometa_lean_redeemer_index"]
 opaque redeemerIndex (transaction : @& ByteArray) (tag : UInt8) (index : UInt64) : EIO UInt32 UInt64
 
+/-- Native certificate position, matching native serialized contents. -/
+@[extern "cometa_lean_certificate_index"]
+opaque certificateIndex (transaction certificate : @& ByteArray) : EIO UInt32 UInt64
+
+/-- Native voter purpose position, which differs from voting-map encoding order. -/
+@[extern "cometa_lean_vote_index"]
+opaque voteIndex (transaction : @& ByteArray) (kind : UInt8) (hash : @& ByteArray) : EIO UInt32 UInt64
+
 end Cometa.Internal

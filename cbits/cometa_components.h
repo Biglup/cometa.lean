@@ -1168,6 +1168,7 @@ cleanup:
 #include "cometa_auxiliary.h"
 
 /* Body construction depends on the helpers above. */
+#include "cometa_governance.h"
 #include "cometa_transaction_build.h"
 
 /* Key-witness merging uses body and auxiliary serialization helpers above. */
@@ -1186,6 +1187,56 @@ cometa_lean_component_encode(uint8_t family, b_lean_obj_arg fields)
   lean_object*    bytes = NULL;
   switch (family)
   {
+    case 30:
+    {
+      cardano_voting_procedures_t* value = NULL;
+      code                               = build_voting_procedures(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_voting_procedures(value, &bytes);
+      cardano_voting_procedures_unref(&value);
+      break;
+    }
+
+    case 26:
+    {
+      cardano_anchor_t* value = NULL;
+      code                    = build_anchor(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_anchor(value, &bytes);
+      cardano_anchor_unref(&value);
+      break;
+    }
+
+    case 27:
+    {
+      cardano_drep_t* value = NULL;
+      code                  = build_drep(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_drep(value, &bytes);
+      cardano_drep_unref(&value);
+      break;
+    }
+
+    case 28:
+    {
+      cardano_certificate_t* value = NULL;
+      code                         = build_certificate(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_certificate(value, &bytes);
+      cardano_certificate_unref(&value);
+      break;
+    }
+
+    case 29:
+    {
+      cardano_certificate_set_t* value = NULL;
+      code                             = build_certificate_set(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_certificate_set(value, &bytes);
+      cardano_certificate_set_unref(&value);
+      break;
+    }
+
     case 19:
     {
       cardano_bootstrap_witness_t* value = NULL;
@@ -1434,6 +1485,56 @@ cometa_lean_component_decode(uint8_t family, b_lean_obj_arg bytes)
   lean_object*    fields = NULL;
   switch (family)
   {
+    case 30:
+    {
+      cardano_voting_procedures_t* value = NULL;
+      code                               = parse_voting_procedures(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_voting_procedures(value, &fields);
+      cardano_voting_procedures_unref(&value);
+      break;
+    }
+
+    case 26:
+    {
+      cardano_anchor_t* value = NULL;
+      code                    = parse_anchor(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_anchor(value, &fields);
+      cardano_anchor_unref(&value);
+      break;
+    }
+
+    case 27:
+    {
+      cardano_drep_t* value = NULL;
+      code                  = parse_drep(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_drep(value, &fields);
+      cardano_drep_unref(&value);
+      break;
+    }
+
+    case 28:
+    {
+      cardano_certificate_t* value = NULL;
+      code                         = parse_certificate(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_certificate(value, &fields);
+      cardano_certificate_unref(&value);
+      break;
+    }
+
+    case 29:
+    {
+      cardano_certificate_set_t* value = NULL;
+      code                             = parse_certificate_set(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_certificate_set(value, &fields);
+      cardano_certificate_set_unref(&value);
+      break;
+    }
+
     case 19:
     {
       cardano_bootstrap_witness_t* value = NULL;

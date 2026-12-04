@@ -46,12 +46,12 @@ audit. Reconcile the baseline whenever upstream changes.
 | Primitive values | Addresses/credentials and their construction, networks, hashes, transaction IDs, asset IDs/names, bounded coin/asset quantities, rationals and slots | Address parsing, native key/script reward-account construction, fixed-size hashes, transaction/policy/asset IDs and names; other primitive families remain open |
 | Values and outputs | Multi-asset values, complete outputs, datum hashes/inline datums, reference scripts, exact encodings where required | Signed bundles, output/mint encoding, typed map/legacy output construction, all datum forms and reference scripts; semantic decoding implemented |
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
-| Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native core-body construction and getters for keys 0, 1, 2, 3, 5, 7, 8, 9, 11, 13–18, 21–22; remaining fields listed below |
+| Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native core-body construction and getters for keys 0–5, 7–9, 11, 13–19, 21–22; remaining fields listed below |
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding implemented; VM operations remain open |
 | Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; wallet signing and contextual purpose association remain open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
-| Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; certificates, pools and BLS fields remain open |
-| Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | Missing |
+| Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; seventeen typed certificate alternatives and native certificate indices; pool registration/MIR typed views, pools and BLS fields remain open |
+| Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; actions/proposals, constitution and parameter changes remain open |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | Missing |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Missing |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
@@ -161,8 +161,8 @@ child reader and always releases its out-pointer before collection/full-transact
 parsing. It is not a replacement codec. Verification uses only public data; no wallet,
 private-key handling, signer completeness or spending-authorization claim is made.
 
-Typed construction is still required for body keys 4 (certificates),
-6 (legacy updates), 19–20 (voting/proposals), and 23–27
+Typed construction is still required for body keys
+6 (legacy updates), 20 (proposals), and 23–27
 (contextual/subtransaction/account fields). Native parsing and assembly preserve
 these fields; a partial view is not counted as typed construction coverage.
 `toConfig` rejects bodies containing them rather than silently dropping data.
@@ -319,7 +319,7 @@ wallet signing and ledger acceptance remain separate.
 | Native cost-model constructors/map codecs/language views | `CostModels.ofList/ofCbor/select` | All four languages, signed Int64 bounds, 2048-element native bound, duplicate language rejection, unknown imported IDs retained but rejected for hashing; models are caller supplied |
 | `cardano_compute_script_data_hash` | `WitnessSet.scriptDataHash/checkCommitment` | Independent empty-view/V1/V4/datum-only/cached-legacy preimages; absent hash for empty script data; exact observed commitment equality |
 | Complete witness-set constructors/getters/setters and transaction constructor | `WitnessSet.create/ofCbor/merge`, `Transaction.withWitnesses/witnesses/body/replaceWitnesses` | All nine fields together; native payload/commitment checks, full-content merge validator with kernel-checked soundness; no body rewrite on replacement |
-| `cardano_transaction_find_redeemer_index` | `Transaction.redeemerIndex` | Native canonical pointer position and missing-pointer errors; deriving purpose indices from certificate/governance/contextual objects remains with those body APIs |
+| `cardano_transaction_find_redeemer_index` | `Transaction.redeemerIndex` | Native canonical pointer position and missing-pointer errors; certificate/voter purpose lookup is now implemented; proposal/contextual mappings remain open |
 
 This closes typed construction/inspection for the pinned witness families, not the
 remaining transaction-building scope. Explicit historical transaction-frame and
@@ -329,3 +329,47 @@ or spending authority. Evaluation, protocol budget limits, script-data language
 selection, contextual pointer assignment, wallet signing and full fee/balance logic
 remain separate contextual work. `WitnessSet.merge` deliberately reconstructs sets;
 recompute commitments before signing. Checked replacement rejects any hash change.
+
+## Certificate and governance voting evidence
+
+The ledger-component delivery group now includes one complete registration,
+delegation and voting workflow. This does not close all ledger-component parity.
+
+| Native boundary / discriminator | Public Lean API | Evidence / remaining scope |
+| --- | --- | --- |
+| `cardano_anchor_new/from_cbor/to_cbor`, URL/hash getters | `Anchor.create/ofCbor/toCbor`, `url`, `hash` | Literal vector, 128-byte boundary, UTF-8 and NUL protection, exact import; no remote metadata check |
+| `cardano_drep_new/from_cbor/to_cbor`, kinds 0–3 | `DRep.credential/alwaysAbstain/alwaysNoConfidence`, codecs | Key/script and both built-in targets, hash bounds and truncations |
+| Certificate kinds 0, 1, 2 | `CertificateView.stakeRegistration/stakeDeregistration/stakeDelegation` | Native constructors and credential/pool getters; literal vectors |
+| Certificate kinds 4, 5 | `poolRetirement/genesisKeyDelegation` | Native pool-key/epoch and genesis/delegate/VRF hash fields; literal vectors |
+| Certificate kinds 7, 8 | `registration/unregistration` | Explicit deposit/refund fields in lovelace |
+| Certificate kinds 9, 10 | `voteDelegation/stakeVoteDelegation` | All DRep targets; combined pool and voting delegation |
+| Certificate kinds 11, 12, 13 | `stakeRegistrationDelegation/voteRegistrationDelegation/stakeVoteRegistrationDelegation` | Native constructor ordering versus serialized field ordering tested independently |
+| Certificate kinds 14, 15 | `authCommitteeHot/resignCommitteeCold` | Cold/hot credentials and optional metadata anchor |
+| Certificate kinds 16, 17, 18 | `registerDrep/unregisterDrep/updateDrep` | Deposits/refunds through UInt64 maximum; present/absent anchors |
+| Certificate kinds 3, 6 | `Certificate.ofCbor/toCbor`, `kind`, `view = none` | Exact opaque pool/MIR imports only; typed construction, pool data and MIR fields remain required |
+| `cardano_certificate_set_*`, body key 4 setters/getters | `Certificates.ofList/ofCbor/toCbor`, `TransactionBody.Config.certificates` | All seventeen variants together; order/duplicate retention; writer always emits tag 258; exact imported body cache preserved |
+| `cardano_voter_new`, kinds 0–4 | `Voter.committee/drep/stakePool` | Both credential kinds for committee/DRep; key-only pool voters |
+| `cardano_governance_action_id_new`, `cardano_voting_procedure_new`, vote kinds 0–2 | `GovernanceActionId`, `VotingEntry`, `Vote.no/yes/abstain` | Multiple actions per voter, optional anchor, literal map vector |
+| `cardano_voting_procedures_*`, body key 19 setters/getters | `VotingProcedures.ofList/ofCbor/toCbor`, `TransactionBody.Config.votingProcedures` | Unique voter/action pairs before insertion and on import, native map order, present-empty versus absent, pure `identities_unique` theorem |
+| `cardano_transaction_find_certificate_index/find_vote_index` | `Transaction.certificateIndex/voteIndex` | Native certificate order, all five voter purpose ranks distinct from encoding order, absent-object errors |
+
+`Tests/Governance.lean` tests exact constructor vectors, every truncated prefix,
+trailing data, malformed nested certificates, duplicate vote-map entries, preserved
+nonminimal body bytes and an independently computed BLAKE2b-256 body ID. Constructor
+and record-update privacy are checked separately in `Tests/Invariants.lean`.
+`BuildGovernanceTransaction` is the eleventh clean-source/package consumer example.
+Validation is offline Linux x86_64. Eligibility, authority, ledger acceptance,
+protocol-dependent deposits/refunds and balancing are not established by these tests.
+
+The native certificate collection does not enforce ledger uniqueness. Its writer
+normalizes set framing; original imported `Certificates.toCbor` and transaction body
+bytes remain exact. Native voting insertion allows repeated identities while key-based lookup returns
+the first matching value, so the adapter rejects duplicate pairs before parsing
+or construction. Empty per-voter
+maps are rejected because native parsing drops them. Empty outer voting maps remain
+supported. Anchors reject embedded NULs before the native parser can truncate URLs.
+
+The remaining ledger work is still required: typed pool registration/MIR, pool
+parameters/relays/owners/BLS, all proposal/action/constitution types, full protocol
+parameters/updates, contextual subtransactions, guards/deposits/balance intervals,
+remaining purpose mappings and explicit frame selection.

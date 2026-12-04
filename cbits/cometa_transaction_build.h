@@ -198,6 +198,10 @@ check_body_outputs(lean_object* bytes)
       }
       TRY(cardano_cbor_reader_read_end_array(reader));
     }
+    else if (key == 4)
+      TRY(check_certificates_reader(reader));
+    else if (key == 19)
+      TRY(check_voting_reader(reader));
     else if (key == 5)
       TRY(check_withdrawal_keys(reader));
     else if (key == 16)
@@ -340,15 +344,17 @@ body_field(lean_object* fields, uint64_t kind)
 static cardano_error_t
 build_body(lean_object* fields, cardano_transaction_body_t** result)
 {
-  cardano_transaction_body_t*        body        = NULL;
-  cardano_transaction_input_set_t*   inputs      = NULL;
-  cardano_transaction_output_list_t* outputs     = NULL;
-  cardano_transaction_output_t*      output      = NULL;
-  cardano_withdrawal_map_t*          withdrawals = NULL;
-  cardano_multi_asset_t*             mint        = NULL;
-  cardano_blake2b_hash_t*            hash        = NULL;
-  cardano_guard_set_t*               guards      = NULL;
-  cardano_credential_t*              credential  = NULL;
+  cardano_transaction_body_t*        body         = NULL;
+  cardano_transaction_input_set_t*   inputs       = NULL;
+  cardano_transaction_output_list_t* outputs      = NULL;
+  cardano_transaction_output_t*      output       = NULL;
+  cardano_withdrawal_map_t*          withdrawals  = NULL;
+  cardano_multi_asset_t*             mint         = NULL;
+  cardano_blake2b_hash_t*            hash         = NULL;
+  cardano_guard_set_t*               guards       = NULL;
+  cardano_credential_t*              credential   = NULL;
+  cardano_certificate_set_t*         certificates = NULL;
+  cardano_voting_procedures_t*       votes        = NULL;
   cardano_error_t                    code;
   lean_object*                       input_field  = body_field(fields, 0);
   lean_object*                       output_field = body_field(fields, 1);
@@ -375,6 +381,18 @@ build_body(lean_object* fields, cardano_transaction_body_t** result)
     {
       case 0:
       case 1:
+        break;
+      case 4:
+        TRY(parse_certificate_set(bytes, &certificates));
+        TRY(cardano_transaction_body_set_certificates(body, certificates));
+        cardano_certificate_set_unref(&certificates);
+        certificates = NULL;
+        break;
+      case 19:
+        TRY(parse_voting_procedures(bytes, &votes));
+        TRY(cardano_transaction_body_set_voting_procedures(body, votes));
+        cardano_voting_procedures_unref(&votes);
+        votes = NULL;
         break;
       case 5:
         TRY(parse_withdrawals(bytes, &withdrawals));
@@ -466,6 +484,8 @@ build_body(lean_object* fields, cardano_transaction_body_t** result)
   *result = body;
   body    = NULL;
 cleanup:
+  cardano_voting_procedures_unref(&votes);
+  cardano_certificate_set_unref(&certificates);
   cardano_transaction_body_unref(&body);
   cardano_transaction_input_set_unref(&inputs);
   cardano_transaction_output_list_unref(&outputs);
@@ -597,8 +617,15 @@ read_body(cardano_transaction_body_t* body, lean_object** result)
   }
   {
     cardano_certificate_set_t* value = cardano_transaction_body_get_certificates(body);
-    additional                       = additional || value != NULL;
-    cardano_certificate_set_unref(&value);
+    if (value != NULL)
+    {
+      code = serialize_certificate_set(value, &bytes);
+      cardano_certificate_set_unref(&value);
+      if (code != CARDANO_SUCCESS)
+        goto cleanup;
+      children = component_cons(component_leaf(4, 0, bytes), children);
+      bytes    = NULL;
+    }
   }
   withdrawals = cardano_transaction_body_get_withdrawals(body);
   if (withdrawals != NULL)
@@ -614,8 +641,15 @@ read_body(cardano_transaction_body_t* body, lean_object** result)
   }
   {
     cardano_voting_procedures_t* value = cardano_transaction_body_get_voting_procedures(body);
-    additional                         = additional || value != NULL;
-    cardano_voting_procedures_unref(&value);
+    if (value != NULL)
+    {
+      code = serialize_voting_procedures(value, &bytes);
+      cardano_voting_procedures_unref(&value);
+      if (code != CARDANO_SUCCESS)
+        goto cleanup;
+      children = component_cons(component_leaf(19, 0, bytes), children);
+      bytes    = NULL;
+    }
   }
   {
     cardano_proposal_procedure_set_t* value = cardano_transaction_body_get_proposal_procedures(body);
