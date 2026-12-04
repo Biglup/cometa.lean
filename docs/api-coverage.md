@@ -48,13 +48,13 @@ audit. Reconcile the baseline whenever upstream changes.
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
 | Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native core-body construction and getters for keys 0, 1, 2, 3, 5, 7, 8, 9, 11, 13–18, 21–22; remaining fields listed below |
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding implemented; VM operations remain open |
-| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; bootstrap/data/redeemer typed assembly and signing remain open |
+| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; wallet signing and contextual purpose association remain open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; certificates, pools and BLS fields remain open |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | Missing |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | Missing |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Missing |
-| Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; checked external key-witness and script-witness attachment; other typed witness families and frame selection remain open |
+| Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Lovelace payment-intention model only |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | Missing |
@@ -305,5 +305,27 @@ validity and other native-serialized witness fields. Existing native script
 envelopes must survive unchanged. Outer transaction/witness framing can normalize;
 the native writer omits empty collections. Existing tags are retained for every
 nonempty resulting language, including when an imported empty collection is filled.
-No standalone script-set codec, bootstrap/datums/redeemers builder, script-data
-commitment calculation, evaluation, wallet signing or ledger acceptance is claimed.
+The script-only slice does not provide a standalone script-set codec. Complete
+bootstrap/data/redeemer construction and commitments are covered below; evaluation,
+wallet signing and ledger acceptance remain separate.
+
+### Complete witness and commitment implementation evidence
+
+| Native boundary | Public Lean API | Evidence / remaining scope |
+| --- | --- | --- |
+| Bootstrap constructors/codecs/getters and native Ed25519 verifier | `BootstrapWitness`, `BootstrapWitnessSet`, `verifyTransaction` | Checked 32/64/32-byte key/signature/chain lengths; public signature fixture; Byron identity includes key, chain code and attributes; duplicate/conflict rejection; attributes remain opaque |
+| Native datum-set reader/writer/add/getters | `DatumSet` | Native datum bytes/hashes retained, unique hashes, tagged/untagged sets and exact original container bytes |
+| Native redeemer/ex-unit constructors, list/map reader and map writer | `RedeemerTag`, `ExUnits`, `Redeemer`, `Redeemers` | All seven purposes; full UInt64 pointers/budgets; duplicate purpose/index rejection; cached legacy lists; explicit budget reconstruction |
+| Native cost-model constructors/map codecs/language views | `CostModels.ofList/ofCbor/select` | All four languages, signed Int64 bounds, 2048-element native bound, duplicate language rejection, unknown imported IDs retained but rejected for hashing; models are caller supplied |
+| `cardano_compute_script_data_hash` | `WitnessSet.scriptDataHash/checkCommitment` | Independent empty-view/V1/V4/datum-only/cached-legacy preimages; absent hash for empty script data; exact observed commitment equality |
+| Complete witness-set constructors/getters/setters and transaction constructor | `WitnessSet.create/ofCbor/merge`, `Transaction.withWitnesses/witnesses/body/replaceWitnesses` | All nine fields together; native payload/commitment checks, full-content merge validator with kernel-checked soundness; no body rewrite on replacement |
+| `cardano_transaction_find_redeemer_index` | `Transaction.redeemerIndex` | Native canonical pointer position and missing-pointer errors; deriving purpose indices from certificate/governance/contextual objects remains with those body APIs |
+
+This closes typed construction/inspection for the pinned witness families, not the
+remaining transaction-building scope. Explicit historical transaction-frame and
+legacy redeemer-output selection remain open; imported encodings remain retained.
+Cryptographic verification does not prove Byron address association, completeness
+or spending authority. Evaluation, protocol budget limits, script-data language
+selection, contextual pointer assignment, wallet signing and full fee/balance logic
+remain separate contextual work. `WitnessSet.merge` deliberately reconstructs sets;
+recompute commitments before signing. Checked replacement rejects any hash change.

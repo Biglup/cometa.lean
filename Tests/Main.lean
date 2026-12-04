@@ -22,6 +22,7 @@ import Tests.Decoding
 import Tests.Assembly
 import Tests.Withdrawals
 import Tests.Auxiliary
+import Tests.WitnessAssembly
 import Tests.ScriptWitnesses
 import Tests.KeyWitnesses
 
@@ -120,4 +121,5 @@ def main : IO Unit := do
   Tests.Auxiliary.run
   Tests.KeyWitnesses.run
   Tests.ScriptWitnesses.run
+  Tests.WitnessAssembly.run
   IO.println "Cometa boundary and native integration tests passed"

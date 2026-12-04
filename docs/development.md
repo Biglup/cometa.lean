@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -39,11 +39,18 @@ lake env leanchecker Cometa.AuxiliaryData
 lake env leanchecker Cometa.VKeyWitness
 lake env leanchecker Cometa.VKeyWitnessSet
 lake env leanchecker Cometa.ScriptWitnesses
+lake env leanchecker Cometa.BootstrapWitness
+lake env leanchecker Cometa.BootstrapWitnessSet
+lake env leanchecker Cometa.DatumSet
+lake env leanchecker Cometa.Redeemer
+lake env leanchecker Cometa.Redeemers
+lake env leanchecker Cometa.CostModels
+lake env leanchecker Cometa.WitnessSet
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -445,3 +452,55 @@ script attachment, historical/block frames, omitted empty fields, retained tag
 choices, truncation, malformed collections and repeated ownership paths. The
 file-based example is the eighth clean-source and release-consumer workflow.
 Fixtures use only a public test-key hash and opaque synthetic Plutus bytes.
+
+## Complete witness assembly audit
+
+`cbits/cometa_witness_assembly.h` is tracked by Lake. Component families 19–25 bind
+bootstrap witnesses/sets, datum sets, redeemers/lists, cost models and full witness
+sets. The pinned source audit covers `witness_set/{bootstrap_witness,
+bootstrap_witness_set,plutus_data_set,redeemer,redeemer_list,witness_set}.c`,
+`common/ex_units.c`, `protocol_params/{cost_model,costmdls}.c`,
+`transaction_builder/script_data_hash.c` and `transaction/transaction.c` at
+`a6f659d780f17b60ebafa170af919cca8173df09`.
+
+Getters/constructors acquire references; borrowed Lean bytes/lists/Component nodes
+are used only during a call. Every copied child envelope is owned by Lean. Native
+objects, cached buffers and partially allocated out-pointers are released on
+recoverable paths. Bootstrap collections can replace signatures for the same
+key/chain-code/attributes identity, so Lean rejects duplicates before construction
+and validates imported observations. A native bootstrap reader can allocate before
+rejecting an indefinite-array ending: child preflight delegates to that same native
+reader and releases its out-pointer. The shared witness-map preflight also checks
+unique supported field keys and cleans up native redeemer-list error results.
+It is used for standalone sets and every full-transaction parse.
+
+Cost values cross the boundary as range-checked decimal text, parsed with
+`strtoimax`/errno/end-pointer checks and copied with `PRId64`. Cost-model map
+preflight rejects repeated language IDs before native insertion could replace
+parameters. Imported unknown IDs remain visible; hashing refuses them because
+the pinned native language-view routine intentionally includes known languages
+only. Parameters and executed-language selection remain caller responsibilities.
+
+Datums and redeemers retain their native caches. New redeemer collections use
+map encoding; imported legacy lists retain their original cache. The native hash
+handles V1 byte-string language views, known later versions, datum-only and empty
+script-data branches. Assembly reparses its output, checks body/auxiliary bytes,
+complete native witness serialization and declared validity, then Lean checks the
+actual script-data commitment again. Complete merge returns checked union evidence
+for every family and rejects conflicts. It reconstructs container encodings and
+can change commitments; `replaceWitnesses` rejects such changes to an existing body.
+
+Generated Lean 4.36.0 declarations were checked: hash/extraction calls take borrowed
+object pointers, assembly takes three pointers plus an unboxed UInt8 Bool, and
+redeemer-index lookup takes a pointer, UInt8 tag and UInt64 purpose index. UInt64
+results use `lean_box_uint64` inside the existing `EIO UInt32` result layout. World
+tokens are erased. No native references or secrets escape these calls.
+
+`Tests/WitnessAssembly.lean` covers all nine fields together, all seven purposes,
+public bootstrap signatures, native canonical redeemer ordering, cost bounds and
+language selection, independent commitment vectors, cached legacy/nonminimal data,
+checked replacement, merge conflicts and membership validators, malformed nested
+bootstrap cleanup, truncated standalone/full witnesses and repeated assembly.
+The two new single-file workflows bring the clean and packaged consumer checks
+to ten examples. They remain offline Linux x86_64 conformance evidence; synthetic
+scripts/models are not evaluated and no live-network or other-platform claim is made.

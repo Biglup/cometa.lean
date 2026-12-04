@@ -42,9 +42,10 @@ The API constructs multi-asset outputs, native and versioned Plutus scripts, and
 Plutus data. It now constructs checked input sets, UTxOs, core transaction bodies,
 reward accounts, withdrawal maps, metadata, auxiliary data, and unsigned transactions
 through cardano-c. Wallets, remaining advanced body
-and witness APIs, balancing, wallet signing, and submission are still being implemented.
-Externally supplied key signatures can now be verified and attached natively.
-Native and Plutus V1–V4 script witnesses can also be inspected and attached. Proofs describe the Lean models and
+APIs, balancing, wallet signing, and submission are still being implemented.
+Complete typed witness sets support key/bootstrap signatures, native/Plutus scripts,
+datums and all seven redeemer purposes. Native script-data commitments and checked
+assembly are available; externally supplied signatures can be verified. Proofs describe the Lean models and
 checked results; they do not verify all cardano-c or ledger execution.
 
 ## Build
@@ -71,6 +72,8 @@ independent-consumer checks, memory checks, and API documentation generation.
 | [InspectTransaction.lean](Examples/InspectTransaction.lean) | Read transaction CBOR, calculate its ID, and inspect its fee, inputs, and output summaries. |
 | [BuildOutput.lean](Examples/BuildOutput.lean) | Construct a multi-asset output, check its encoding through C, and decode its assets, inline datum and reference script. |
 | [BuildTransaction.lean](Examples/BuildTransaction.lean) | Read a supplied UTxO, create payment and change outputs, and assemble an unsigned transaction with explicit fee and validity. |
+| [BuildPlutusTransaction.lean](Examples/BuildPlutusTransaction.lean) | Build datum/redeemer/script witnesses, calculate the native commitment, and assemble with explicit fee/budgets. |
+| [AttachBootstrapWitnesses.lean](Examples/AttachBootstrapWitnesses.lean) | Verify external Byron bootstrap signatures and replace witnesses with commitment checks. |
 | [AttachScriptWitnesses.lean](Examples/AttachScriptWitnesses.lean) | Attach typed native/Plutus script envelopes while preserving body identity and other payloads. |
 | [AttachKeyWitnesses.lean](Examples/AttachKeyWitnesses.lean) | Verify externally supplied key signatures and merge them while preserving the transaction body and other payloads. |
 | [BuildMetadataTransaction.lean](Examples/BuildMetadataTransaction.lean) | Build labeled metadata, commit its native hash, and attach the exact payload to an unsigned transaction. |
@@ -347,8 +350,8 @@ The two signatures verify cryptographically, but this fixture spends a nonexiste
 input. Signature checks do not establish signer completeness, spending authority,
 script execution or ledger acceptance. `VKeyWitnessSet.checkMerge` supplies proved
 contents-preservation evidence for observed results; it does not prove the native
-Ed25519 implementation. Bootstrap/data/redeemer construction and wallet
-signing remain separate implementation work.
+Ed25519 implementation. Wallet signing remains separate implementation work; complete witness construction
+and checked assembly are described below.
 
 ### Script witnesses
 
@@ -380,3 +383,55 @@ test key; the Plutus bytes are an opaque test payload, not an evaluated program.
 Attachment preserves body/auxiliary bytes and checks other native-serialized
 witness fields. It does not compute script-data hashes, add datums/redeemers,
 evaluate scripts, establish spending authority, balance or submit a transaction.
+
+### Complete witness assembly and script-data commitments
+
+`WitnessSet` covers all nine native witness fields, including `BootstrapWitnessSet`,
+`DatumSet` and `Redeemers`. `RedeemerTag` includes spend, mint, certifying, reward,
+voting, proposing and guarding. `ExUnits` stores declared memory and CPU budgets;
+these are not measured execution costs.
+
+```lean
+let datum ← EncodedPlutusData.ofData (.integer 1)
+let redeemer ← Redeemer.create .spend 0 datum { memory := 10, steps := 20 }
+let witnesses ← WitnessSet.create {
+  scripts := [script]
+  datums := some (← DatumSet.ofList [datum])
+  redeemers := some (← Redeemers.ofList [redeemer]) }
+let models ← protocolModels.select [.v3]
+let commitment ← witnesses.scriptDataHash models
+let body ← TransactionBody.create {
+  inputs, outputs, fee, scriptDataHash := commitment }
+let transaction ← Transaction.withWitnesses body witnesses models
+```
+
+Select the actual executed languages' cost models, including reference scripts.
+The native hash handles cached legacy redeemers, datum-only transactions and V1's
+special language-view encoding. Empty script data returns no commitment. Unknown
+imported cost-model IDs are retained for inspection and rejected for hashing.
+
+`WitnessSet.merge` rejects conflicting signatures or redeemer pointers and checks
+all observed members against a proved union validator. It reconstructs collections,
+which can change the script-data commitment. `Transaction.replaceWitnesses` checks
+that commitment against the existing body and rejects a change; it never rewrites
+a signed body. `Transaction.body` extracts the exact cached body and
+`Transaction.redeemerIndex` finds a supplied pointer in native canonical order.
+Signature verification remains explicit through `WitnessSet.verifySignatures`.
+
+Both complete file-based workflows run with public synthetic fixtures:
+
+```sh
+lake exe buildPlutusTransaction Examples/utxo.cbor.hex \
+  Examples/script-plutus-v3.cbor.hex Examples/datum.cbor.hex \
+  Examples/redeemer-data.cbor.hex Examples/cost-models.cbor.hex \
+  addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz 170000 10 20
+lake exe attachBootstrapWitnesses Examples/transaction.cbor.hex \
+  Examples/bootstrap-witnesses.cbor.hex Examples/empty-cost-models.cbor.hex
+```
+
+The Plutus fixture uses opaque program bytes and a short synthetic cost model; it
+is an assembly demonstration, not an executable or submit-ready transaction.
+Neither example evaluates scripts, checks input/address authority, supplies
+collateral, balances protocol fees, unlocks a wallet or submits. The bootstrap
+fixture uses a public external signature; address association and complete signer
+coverage remain contextual checks.

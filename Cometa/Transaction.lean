@@ -15,6 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -/
 
+import Cometa.WitnessSet
 import Cometa.ScriptWitnesses
 import Cometa.VKeyWitnessSet
 import Cometa.AuxiliaryData
@@ -220,6 +221,61 @@ def addScriptWitnesses (transaction : Transaction) (scripts : List Script)
       unless observed.tagged language == some ((before.tagged language).getD tagged) do
         throw (.invalidInput "Native script attachment changed collection tagging")
   return merged
+
+/-- Inspect every supported witness family using native codecs and checked types.
+Collection framing can normalize; exact full transaction bytes remain in `toCbor`.
+-/
+def witnesses (transaction : Transaction) : EIO Error WitnessSet := do
+  let bytes ← (Internal.transactionWitnesses transaction.cbor).adapt (.native "Transaction.witnesses")
+  WitnessSet.ofCbor bytes
+
+/-- Assemble a complete transaction with typed witnesses and checked commitments.
+The supplied cost models must be selected for the executed languages. Require exact
+agreement of both script-data and auxiliary commitments before native assembly.
+Preserve the exact body and auxiliary bytes and native-serialized witness fields.
+
+This operation does not verify signatures or evaluate scripts. Use
+`WitnessSet.verifySignatures` separately; completeness, authority, fees, budgets
+and ledger validity still require their corresponding contextual checks.
+-/
+def withWitnesses (body : TransactionBody) (witnesses : WitnessSet) (models : CostModels)
+    (auxiliary : Option AuxiliaryData := none) (scriptValidity : Bool := true) : EIO Error Transaction := do
+  let observed ← witnesses.scriptDataHash models
+  let _ ← EIO.ofExcept (WitnessSet.checkCommitment observed body.view.scriptDataHash)
+  match auxiliary with
+  | some payload => let _ ← EIO.ofExcept (payload.checkCommitment body.view.auxiliaryDataHash); pure ()
+  | none =>
+    if body.view.auxiliaryDataHash.isSome then
+      throw (.invalidInput "Body commits to missing auxiliary data")
+  let bytes ← (Internal.assembleTransaction body.toCbor witnesses.toCbor
+    ((auxiliary.map AuxiliaryData.toCbor).getD ByteArray.empty) scriptValidity)
+    |>.adapt (.native "Transaction.withWitnesses")
+  let result ← ofCbor bytes
+  unless result.identifier == body.id do throw (.invalidInput "Native assembly changed the body ID")
+  let actual ← result.witnesses
+  let actualHash ← actual.scriptDataHash models
+  let _ ← EIO.ofExcept (WitnessSet.checkCommitment actualHash body.view.scriptDataHash)
+  return result
+
+/-- Extract the complete exact native body, including unmodeled fields. -/
+def body (transaction : Transaction) : EIO Error TransactionBody := do
+  let bytes ← (Internal.transactionBody transaction.cbor).adapt (.native "Transaction.body")
+  TransactionBody.ofCbor bytes
+
+/-- Replace the complete witness set without changing the body or auxiliary data.
+Require the new set's script-data commitment to match the existing body. Rebuilt
+redeemers or datums that change it are rejected; construct a fresh body instead.
+-/
+def replaceWitnesses (transaction : Transaction) (replacement : WitnessSet) (models : CostModels) :
+    EIO Error Transaction := do
+  withWitnesses (← transaction.body) replacement models (← transaction.auxiliaryData) transaction.validity
+
+/-- Find an existing redeemer's position in native canonical purpose/index order.
+The supplied index is a purpose-relative index, not an arbitrary witness-array
+position. Missing pointers return the native element-not-found error.
+-/
+def redeemerIndex (transaction : Transaction) (tag : RedeemerTag) (index : UInt64) : EIO Error UInt64 :=
+  (Internal.redeemerIndex transaction.cbor tag.toUInt64.toUInt8 index).adapt (.native "Transaction.redeemerIndex")
 
 /-- Parse strict hexadecimal transaction CBOR. No prefix or whitespace is accepted. -/
 def ofHex (text : String) : EIO Error Transaction := do

@@ -1173,6 +1173,7 @@ cleanup:
 /* Key-witness merging uses body and auxiliary serialization helpers above. */
 #include "cometa_key_witnesses.h"
 #include "cometa_script_witnesses.h"
+#include "cometa_witness_assembly.h"
 
 /* FOREIGN ENTRY POINTS ******************************************************/
 
@@ -1185,6 +1186,69 @@ cometa_lean_component_encode(uint8_t family, b_lean_obj_arg fields)
   lean_object*    bytes = NULL;
   switch (family)
   {
+    case 19:
+    {
+      cardano_bootstrap_witness_t* value = NULL;
+      code                               = build_bootstrap(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_bootstrap(value, &bytes);
+      cardano_bootstrap_witness_unref(&value);
+      break;
+    }
+    case 20:
+    {
+      cardano_bootstrap_witness_set_t* value = NULL;
+      code                                   = build_bootstrap_set(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_bootstrap_set(value, &bytes);
+      cardano_bootstrap_witness_set_unref(&value);
+      break;
+    }
+    case 21:
+    {
+      cardano_plutus_data_set_t* value = NULL;
+      code                             = build_datum_set(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_datum_set(value, &bytes);
+      cardano_plutus_data_set_unref(&value);
+      break;
+    }
+    case 22:
+    {
+      cardano_redeemer_t* value = NULL;
+      code                      = build_redeemer(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_redeemer(value, &bytes);
+      cardano_redeemer_unref(&value);
+      break;
+    }
+    case 23:
+    {
+      cardano_redeemer_list_t* value = NULL;
+      code                           = build_redeemers(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_redeemers(value, &bytes);
+      cardano_redeemer_list_unref(&value);
+      break;
+    }
+    case 24:
+    {
+      cardano_costmdls_t* value = NULL;
+      code                      = build_cost_models(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_cost_models(value, &bytes);
+      cardano_costmdls_unref(&value);
+      break;
+    }
+    case 25:
+    {
+      cardano_witness_set_t* value = NULL;
+      code                         = build_witnesses(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_witnesses(value, &bytes);
+      cardano_witness_set_unref(&value);
+      break;
+    }
     case 17:
     {
       cardano_vkey_witness_t* value = NULL;
@@ -1370,6 +1434,69 @@ cometa_lean_component_decode(uint8_t family, b_lean_obj_arg bytes)
   lean_object*    fields = NULL;
   switch (family)
   {
+    case 19:
+    {
+      cardano_bootstrap_witness_t* value = NULL;
+      code                               = parse_bootstrap(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_bootstrap(value, &fields);
+      cardano_bootstrap_witness_unref(&value);
+      break;
+    }
+    case 20:
+    {
+      cardano_bootstrap_witness_set_t* value = NULL;
+      code                                   = parse_bootstrap_set(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_bootstrap_set(value, &fields);
+      cardano_bootstrap_witness_set_unref(&value);
+      break;
+    }
+    case 21:
+    {
+      cardano_plutus_data_set_t* value = NULL;
+      code                             = parse_datum_set(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_datum_set(value, &fields);
+      cardano_plutus_data_set_unref(&value);
+      break;
+    }
+    case 22:
+    {
+      cardano_redeemer_t* value = NULL;
+      code                      = parse_redeemer(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_redeemer(value, &fields);
+      cardano_redeemer_unref(&value);
+      break;
+    }
+    case 23:
+    {
+      cardano_redeemer_list_t* value = NULL;
+      code                           = parse_redeemers(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_redeemers(value, &fields);
+      cardano_redeemer_list_unref(&value);
+      break;
+    }
+    case 24:
+    {
+      cardano_costmdls_t* value = NULL;
+      code                      = parse_cost_models(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_cost_models(value, &fields);
+      cardano_costmdls_unref(&value);
+      break;
+    }
+    case 25:
+    {
+      cardano_witness_set_t* value = NULL;
+      code                         = parse_witnesses(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_witnesses(value, &fields);
+      cardano_witness_set_unref(&value);
+      break;
+    }
     case 17:
     {
       cardano_vkey_witness_t* value = NULL;

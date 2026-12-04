@@ -52,6 +52,8 @@ def verify(source: Path, consumer: Path) -> None:
     shutil.copyfile(source / "Examples/BuildMetadataTransaction.lean", consumer / "MetadataMain.lean")
     shutil.copyfile(source / "Examples/AttachKeyWitnesses.lean", consumer / "WitnessMain.lean")
     shutil.copyfile(source / "Examples/AttachScriptWitnesses.lean", consumer / "ScriptWitnessMain.lean")
+    shutil.copyfile(source / "Examples/BuildPlutusTransaction.lean", consumer / "PlutusMain.lean")
+    shutil.copyfile(source / "Examples/AttachBootstrapWitnesses.lean", consumer / "BootstrapMain.lean")
     (consumer / "lakefile.lean").write_text(
         "import Lake\nopen Lake DSL\npackage consumer\n"
         f"require cometa from {json.dumps(str(source))}\n"
@@ -62,7 +64,9 @@ def verify(source: Path, consumer: Path) -> None:
         "lean_exe withdrawRewards where\n  root := `WithdrawRewardsMain\n"
         "lean_exe buildMetadataTransaction where\n  root := `MetadataMain\n"
         "lean_exe attachKeyWitnesses where\n  root := `WitnessMain\n"
-        "lean_exe attachScriptWitnesses where\n  root := `ScriptWitnessMain\n", encoding="utf-8")
+        "lean_exe attachScriptWitnesses where\n  root := `ScriptWitnessMain\n"
+        "lean_exe buildPlutusTransaction where\n  root := `PlutusMain\n"
+        "lean_exe attachBootstrapWitnesses where\n  root := `BootstrapMain\n", encoding="utf-8")
     address = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
     subprocess.run(["lake", "exe", "inspect", address, "2000000"], cwd=consumer, check=True)
     subprocess.run(["lake", "exe", "inspectTransaction",
@@ -81,6 +85,13 @@ def verify(source: Path, consumer: Path) -> None:
     subprocess.run(["lake", "exe", "attachScriptWitnesses", str(source / "Examples/transaction.cbor.hex"),
                     str(source / "Examples/script-native.cbor.hex"),
                     str(source / "Examples/script-plutus-v3.cbor.hex")], cwd=consumer, check=True)
+    subprocess.run(["lake", "exe", "buildPlutusTransaction", str(source / "Examples/utxo.cbor.hex"),
+                    str(source / "Examples/script-plutus-v3.cbor.hex"), str(source / "Examples/datum.cbor.hex"),
+                    str(source / "Examples/redeemer-data.cbor.hex"), str(source / "Examples/cost-models.cbor.hex"),
+                    address, "170000", "10", "20"], cwd=consumer, check=True)
+    subprocess.run(["lake", "exe", "attachBootstrapWitnesses", str(source / "Examples/transaction.cbor.hex"),
+                    str(source / "Examples/bootstrap-witnesses.cbor.hex"),
+                    str(source / "Examples/empty-cost-models.cbor.hex")], cwd=consumer, check=True)
     print("Clean-source downstream consumer passed (automatic native setup)")
 
 

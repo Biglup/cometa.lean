@@ -120,19 +120,20 @@ cleanup:
   return code;
 }
 
-/* Apply the same child guard before every native full-transaction parse. Other
- * witness fields are skipped by the native reader and decoded by cardano-c. */
+/* Defined with the bootstrap adapter below. */
+static cardano_error_t check_bootstrap_set_reader(cardano_cbor_reader_t* reader);
+
+/* Validate map fields before native parsing. Child readers own their outputs,
+ * including partially allocated error results. Reject duplicate/unknown fields
+ * instead of silently replacing or dropping their contents. */
 static cardano_error_t
-check_transaction_key_witnesses(lean_object* bytes)
+check_witness_map_reader(cardano_cbor_reader_t* reader)
 {
-  cardano_cbor_reader_t* reader = cardano_cbor_reader_new(lean_sarray_cptr(bytes), lean_sarray_size(bytes));
-  if (reader == NULL)
-    return CARDANO_ERROR_MEMORY_ALLOCATION_FAILED;
   cardano_cbor_reader_state_t state;
   cardano_error_t             code;
   int64_t                     length;
-  TRY(cardano_cbor_reader_read_start_array(reader, &length));
-  TRY(cardano_cbor_reader_skip_value(reader));
+  bool                        seen[9]   = { false };
+  cardano_redeemer_list_t*    redeemers = NULL;
   TRY(cardano_cbor_reader_read_start_map(reader, &length));
   for (;;)
   {
@@ -141,11 +142,43 @@ check_transaction_key_witnesses(lean_object* bytes)
       break;
     uint64_t key;
     TRY(cardano_cbor_reader_read_uint(reader, &key));
+    if (key > 8 || seen[key])
+    {
+      code = CARDANO_ERROR_INVALID_CBOR_VALUE;
+      goto cleanup;
+    }
+    seen[key] = true;
     if (key == 0)
       TRY(check_vkey_set_reader(reader));
+    else if (key == 2)
+      TRY(check_bootstrap_set_reader(reader));
+    else if (key == 5)
+    {
+      TRY(cardano_redeemer_list_from_cbor(reader, &redeemers));
+      cardano_redeemer_list_unref(&redeemers);
+      redeemers = NULL;
+    }
     else
       TRY(cardano_cbor_reader_skip_value(reader));
   }
+  TRY(cardano_cbor_reader_read_end_map(reader));
+cleanup:
+  cardano_redeemer_list_unref(&redeemers);
+  return code;
+}
+
+/* Apply the same guards before every native full-transaction parse. */
+static cardano_error_t
+check_transaction_key_witnesses(lean_object* bytes)
+{
+  cardano_cbor_reader_t* reader = cardano_cbor_reader_new(lean_sarray_cptr(bytes), lean_sarray_size(bytes));
+  if (reader == NULL)
+    return CARDANO_ERROR_MEMORY_ALLOCATION_FAILED;
+  cardano_error_t code;
+  int64_t         length;
+  TRY(cardano_cbor_reader_read_start_array(reader, &length));
+  TRY(cardano_cbor_reader_skip_value(reader));
+  TRY(check_witness_map_reader(reader));
 cleanup:
   cardano_cbor_reader_unref(&reader);
   return code;
