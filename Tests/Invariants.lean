@@ -449,3 +449,75 @@ example (value : MirRewards) : MirRewards := { value with entries := [] }
 /-- error: invalid {...} notation, constructor for `Mir` is marked as private -/
 #guard_msgs in
 example (value : Mir) : Mir := { value with view := .toOtherPot .reserves 0 }
+
+/-- error: Unknown constant `Cometa.NonnegativeRational.mk` -/
+#guard_msgs in
+#check NonnegativeRational.mk
+
+/-- error: invalid {...} notation, constructor for `NonnegativeRational` is marked as private -/
+#guard_msgs in
+example (value : NonnegativeRational) (replacement : UInt64) : NonnegativeRational := { value with denominator := replacement }
+
+/-- error: Unknown constant `Cometa.ProtocolUpdate.mk` -/
+#guard_msgs in
+#check ProtocolUpdate.mk
+
+/-- error: invalid {...} notation, constructor for `ProtocolUpdate` is marked as private -/
+#guard_msgs in
+example (value : ProtocolUpdate) (replacement : ProtocolUpdate.Config) : ProtocolUpdate := { value with view := replacement }
+
+/-- error: Unknown constant `Cometa.Constitution.mk` -/
+#guard_msgs in
+#check Constitution.mk
+
+/-- error: invalid {...} notation, constructor for `Constitution` is marked as private -/
+#guard_msgs in
+example (value : Constitution) (replacement : Anchor) : Constitution := { value with anchor := replacement }
+
+/-- error: Unknown constant `Cometa.ProposedUpdates.mk` -/
+#guard_msgs in
+#check ProposedUpdates.mk
+
+/-- error: invalid {...} notation, constructor for `ProposedUpdates` is marked as private -/
+#guard_msgs in
+example (value : ProposedUpdates) (replacement : List (Hash 28 × ProtocolUpdate)) : ProposedUpdates := { value with entries := replacement }
+
+/-- error: Unknown constant `Cometa.CommitteeCredentials.mk` -/
+#guard_msgs in
+#check CommitteeCredentials.mk
+
+/-- error: invalid {...} notation, constructor for `CommitteeCredentials` is marked as private -/
+#guard_msgs in
+example (value : CommitteeCredentials) (replacement : List Credential) : CommitteeCredentials := { value with entries := replacement }
+
+/-- error: Unknown constant `Cometa.CommitteeMembers.mk` -/
+#guard_msgs in
+#check CommitteeMembers.mk
+
+/-- error: invalid {...} notation, constructor for `CommitteeMembers` is marked as private -/
+#guard_msgs in
+example (value : CommitteeMembers) (replacement : List (Credential × UInt64)) : CommitteeMembers := { value with entries := replacement }
+
+/-- error: Unknown constant `Cometa.LegacyUpdate.mk` -/
+#guard_msgs in
+#check LegacyUpdate.mk
+
+/-- error: invalid {...} notation, constructor for `LegacyUpdate` is marked as private -/
+#guard_msgs in
+example (value : LegacyUpdate) (replacement : UInt64) : LegacyUpdate := { value with epoch := replacement }
+
+/-- error: Unknown constant `Cometa.Proposal.mk` -/
+#guard_msgs in
+#check Proposal.mk
+
+/-- error: invalid {...} notation, constructor for `Proposal` is marked as private -/
+#guard_msgs in
+example (value : Proposal) (replacement : UInt64) : Proposal := { value with deposit := replacement }
+
+/-- error: Unknown constant `Cometa.Proposals.mk` -/
+#guard_msgs in
+#check Proposals.mk
+
+/-- error: invalid {...} notation, constructor for `Proposals` is marked as private -/
+#guard_msgs in
+example (value : Proposals) (replacement : List Proposal) : Proposals := { value with entries := replacement }

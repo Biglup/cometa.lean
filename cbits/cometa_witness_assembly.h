@@ -945,6 +945,25 @@ cleanup:
   return native_error(code);
 }
 
+/* Borrow two encodings. Native transaction lookup defines purpose order. */
+LEAN_EXPORT lean_obj_res
+cometa_lean_proposal_index(b_lean_obj_arg bytes, b_lean_obj_arg proposal_bytes)
+{
+  cardano_transaction_t*        transaction = NULL;
+  cardano_proposal_procedure_t* proposal    = NULL;
+  cardano_error_t               code;
+  uint64_t                      index = 0;
+  TRY(parse_witness_transaction(bytes, &transaction));
+  TRY(parse_proposal_procedure(proposal_bytes, &proposal));
+  TRY(cardano_transaction_find_proposal_index(transaction, proposal, &index));
+cleanup:
+  cardano_transaction_unref(&transaction);
+  cardano_proposal_procedure_unref(&proposal);
+  if (code == CARDANO_SUCCESS)
+    return lean_io_result_mk_ok(lean_box_uint64(index));
+  return native_error(code);
+}
+
 LEAN_EXPORT lean_obj_res
 cometa_lean_vote_index(b_lean_obj_arg bytes, uint8_t kind, b_lean_obj_arg hash)
 {

@@ -72,6 +72,12 @@ input_file scriptWitnessSource where
   path := "cbits" / "cometa_script_witnesses.h"
   text := true
 
+input_file proposalsSource where
+  path := "cbits" / "cometa_proposals.h"
+
+input_file protocolSource where
+  path := "cbits" / "cometa_protocol.h"
+
 input_file poolSource where
   path := "cbits" / "cometa_pool.h"
 
@@ -90,6 +96,8 @@ target nativeLibrary _pkg : Dynlib := do
 target bridgeObject pkg : FilePath := do
   let source ← bridgeSource.fetch
   let components ← componentSource.fetch
+  let proposals ← proposalsSource.fetch
+  let protocol ← protocolSource.fetch
   let pool ← poolSource.fetch
   let governance ← governanceSource.fetch
   let witnessAssembly ← witnessAssemblySource.fetch
@@ -105,6 +113,10 @@ target bridgeObject pkg : FilePath := do
     #["-fPIC", "-std=c11", "-Wall", "-Wextra", "-Werror"] "cc" do
       let _ ← components.await
       addTrace components.getTrace
+      let _ ← proposals.await
+      addTrace proposals.getTrace
+      let _ ← protocol.await
+      addTrace protocol.getTrace
       let _ ← pool.await
       addTrace pool.getTrace
       let _ ← governance.await
@@ -147,7 +159,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -188,3 +200,6 @@ lean_exe buildGovernanceTransaction where
 
 lean_exe buildPoolRegistration where
   root := `Examples.BuildPoolRegistration
+
+lean_exe buildProposalTransaction where
+  root := `Examples.BuildProposalTransaction

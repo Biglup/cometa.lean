@@ -46,13 +46,13 @@ audit. Reconcile the baseline whenever upstream changes.
 | Primitive values | Addresses/credentials and their construction, networks, hashes, transaction IDs, asset IDs/names, bounded coin/asset quantities, rationals and slots | Address parsing, native key/script reward-account construction, fixed-size hashes, transaction/policy/asset IDs and names; other primitive families remain open |
 | Values and outputs | Multi-asset values, complete outputs, datum hashes/inline datums, reference scripts, exact encodings where required | Signed bundles, output/mint encoding, typed map/legacy output construction, all datum forms and reference scripts; semantic decoding implemented |
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
-| Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native core-body construction and getters for keys 0–5, 7–9, 11, 13–19, 21–22; remaining fields listed below |
+| Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native core-body construction and getters for keys 0–9, 11, 13–22; remaining fields listed below |
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding implemented; VM operations remain open |
 | Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; wallet signing and contextual purpose association remain open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
-| Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; actions/proposals, constitution and parameter changes remain open |
-| Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | Missing |
+| Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
+| Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update fields, prices/budgets, version and voting thresholds implemented; full snapshots and protocol/era rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Missing |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Lovelace payment-intention model only |
@@ -162,7 +162,7 @@ parsing. It is not a replacement codec. Verification uses only public data; no w
 private-key handling, signer completeness or spending-authorization claim is made.
 
 Typed construction is still required for body keys
-6 (legacy updates), 20 (proposals), and 23–27
+23–27
 (contextual/subtransaction/account fields). Native parsing and assembly preserve
 these fields; a partial view is not counted as typed construction coverage.
 `toConfig` rejects bodies containing them rather than silently dropping data.
@@ -319,7 +319,7 @@ wallet signing and ledger acceptance remain separate.
 | Native cost-model constructors/map codecs/language views | `CostModels.ofList/ofCbor/select` | All four languages, signed Int64 bounds, 2048-element native bound, duplicate language rejection, unknown imported IDs retained but rejected for hashing; models are caller supplied |
 | `cardano_compute_script_data_hash` | `WitnessSet.scriptDataHash/checkCommitment` | Independent empty-view/V1/V4/datum-only/cached-legacy preimages; absent hash for empty script data; exact observed commitment equality |
 | Complete witness-set constructors/getters/setters and transaction constructor | `WitnessSet.create/ofCbor/merge`, `Transaction.withWitnesses/witnesses/body/replaceWitnesses` | All nine fields together; native payload/commitment checks, full-content merge validator with kernel-checked soundness; no body rewrite on replacement |
-| `cardano_transaction_find_redeemer_index` | `Transaction.redeemerIndex` | Native canonical pointer position and missing-pointer errors; certificate/voter purpose lookup is now implemented; proposal/contextual mappings remain open |
+| `cardano_transaction_find_redeemer_index` | `Transaction.redeemerIndex` | Native canonical pointer position and missing-pointer errors; certificate/voter purpose lookup is now implemented; proposal lookup is implemented; contextual mappings remain open |
 
 This closes typed construction/inspection for the pinned witness families, not the
 remaining transaction-building scope. Explicit historical transaction-frame and
@@ -369,8 +369,8 @@ or construction. Empty per-voter
 maps are rejected because native parsing drops them. Empty outer voting maps remain
 supported. Anchors reject embedded NULs before the native parser can truncate URLs.
 
-The remaining ledger work is still required: all proposal/action/constitution types, full protocol
-parameters/updates, contextual subtransactions, guards/deposits/balance intervals,
+The remaining ledger work is still required: full protocol
+parameter snapshots, contextual subtransactions, guards/deposits/balance intervals,
 remaining purpose mappings and explicit frame selection.
 
 ## Pool and MIR implementation evidence
@@ -399,3 +399,93 @@ privacy suite checks every new private constructor and record-update boundary.
 legacy and extended paths are exercised. All fixtures are public synthetic data.
 Validation is offline Linux x86_64. Textual IP utilities, era/state checks and
 native signed-MIR support are not inferred from these construction bindings.
+
+## Proposal and protocol-update implementation evidence
+
+| Native boundary | Public Lean API | Evidence and limits |
+| --- | --- | --- |
+| Native rational codec | `NonnegativeRational.ofFraction/ofCbor/toCbor` | Positive denominator theorem, greater-than-one vector; fractions are not reduced |
+| Version, execution units/prices, pool/DRep threshold constructors/codecs/getters | `ProtocolVersion`, `ExUnits`, `ExUnitPrices`, `PoolVotingThresholds`, `DRepVotingThresholds` | Literal vectors, copied fields, bounded voting thresholds, malformed rational-array cleanup |
+| All 56 `protocol_param_update` setters/getters and codecs | `ProtocolUpdate.Config/create/ofCbor/toCbor` | Individual field vectors and complete combined update; absence/null distinctions; unknown/duplicate keys rejected; definite maps only |
+| Proposed updates and epoch update | `ProposedUpdates`, `LegacyUpdate` | Checked unique delegate hashes, native map order, body key 6; no era inference |
+| Constitution, action IDs, credential set and committee map | `Constitution`, `GovernanceActionId`, `CommitteeCredentials`, `CommitteeMembers` | Native codecs, optional policy hash, unique credentials/committee keys and corresponding pure theorems |
+| Action discriminators 0–6 | `ProposalAction.parameterChange/hardFork/treasuryWithdrawals/noConfidence/updateCommittee/newConstitution/info` | Literal action vectors, present/absent prior action and policy fields, typed getter reconstruction |
+| Proposal envelope and collection | `Proposal.create/ofCbor/toCbor`, `Proposals.ofList/ofCbor/toCbor` | Explicit deposit/return/anchor; order and duplicates retained; exact imported bytes |
+| Body setters/getters for keys 6 and 20 | `TransactionBody.Config.legacyUpdate/proposals` | Complete configuration reconstruction; imported body bytes retained through transaction assembly |
+| `cardano_transaction_find_proposal_index` | `Transaction.proposalIndex` | Each action index, missing proposal error, first matching duplicate |
+
+Sparse fields below are exposed as optional Config fields. UInt64 retains the
+native unsigned range; network-specific bounds are not inferred. Rational fields
+outside voting-threshold objects use `NonnegativeRational` so protocol values
+above one remain representable. Threshold records use checked unit intervals.
+
+| Ledger key | Config field | Payload |
+| --- | --- | --- |
+| 0 | `minFeeA` | UInt64 |
+| 1 | `minFeeB` | UInt64 |
+| 2 | `maxBlockBodySize` | UInt64 |
+| 3 | `maxTxSize` | UInt64 |
+| 4 | `maxBlockHeaderSize` | UInt64 |
+| 5 | `keyDeposit` | UInt64 |
+| 6 | `poolDeposit` | UInt64 |
+| 7 | `maxEpoch` | UInt64 |
+| 8 | `nOpt` | UInt64 |
+| 9 | `poolPledgeInfluence` | NonnegativeRational |
+| 10 | `expansionRate` | NonnegativeRational |
+| 11 | `treasuryGrowthRate` | NonnegativeRational |
+| 12 | `d` | NonnegativeRational |
+| 13 | `extraEntropy` | neutral or Hash 32 |
+| 14 | `protocolVersion` | ProtocolVersion |
+| 16 | `minPoolCost` | UInt64 |
+| 17 | `adaPerUtxoByte` | UInt64 |
+| 18 | `costModels` | CostModels |
+| 19 | `executionCosts` | ExUnitPrices |
+| 20 | `maxTxExUnits` | ExUnits |
+| 21 | `maxBlockExUnits` | ExUnits |
+| 22 | `maxValueSize` | UInt64 |
+| 23 | `collateralPercentage` | UInt64 |
+| 24 | `maxCollateralInputs` | UInt64 |
+| 25 | `poolVotingThresholds` | PoolVotingThresholds |
+| 26 | `drepVotingThresholds` | DRepVotingThresholds |
+| 27 | `minCommitteeSize` | UInt64 |
+| 28 | `committeeTermLimit` | UInt64 |
+| 29 | `governanceActionValidityPeriod` | UInt64 |
+| 30 | `governanceActionDeposit` | UInt64 |
+| 31 | `drepDeposit` | UInt64 |
+| 32 | `drepInactivityPeriod` | UInt64 |
+| 33 | `refScriptCostPerByte` | NonnegativeRational |
+| 34 | `maxRefScriptSizePerBlock` | UInt64 |
+| 35 | `maxRefScriptSizePerTx` | UInt64 |
+| 36 | `refScriptCostStride` | UInt64 |
+| 37 | `refScriptCostMultiplier` | NonnegativeRational |
+| 38 | `maxPledgeLeverage` | NonnegativeRational or explicit null |
+| 39 | `minPoolMargin` | NonnegativeRational |
+| 40 | `leiosAnnouncementPeriodLength` | UInt64 |
+| 41 | `leiosVotePeriodLength` | UInt64 |
+| 42 | `leiosDiffusionPeriodLength` | UInt64 |
+| 43 | `leiosCommitteeSize` | UInt64 |
+| 44 | `leiosQuorumStakeThreshold` | NonnegativeRational |
+| 45 | `maxEndorserBlockReferencesSize` | UInt64 |
+| 46 | `maxEndorserBlockTxsSize` | UInt64 |
+| 47 | `maxEndorserBlockExecutionUnits` | ExUnits |
+| 48 | `maxRefScriptSizePerEndorserBlock` | UInt64 |
+| 49 | `perasMinCandidateBlockAge` | UInt64 |
+| 50 | `perasHealingFactor` | NonnegativeRational |
+| 51 | `perasCertBoost` | UInt64 |
+| 52 | `perasTargetCommitteeSize` | UInt64 |
+| 53 | `perasBootstrapRound` | UInt64 or explicit null |
+| 54 | `perasQuorumThresholdSafetyMargin` | NonnegativeRational |
+| 55 | `refInputsCostPerMultiAssetByte` | UInt64 |
+| 56 | `refInputsCostPerDatumByte` | UInt64 |
+
+`Tests/Proposals.lean` exercises all fields and actions, nested/truncated/trailing
+encodings, nonce discriminators and widths, duplicate maps, all nullable cases,
+body integration and lookup. Parser preflight uses native CBOR readers to protect
+parent-reader cleanup and prevent silent normalization of invalid nonce/URL data.
+The empty neutral nonce avoids the pinned buffer writer's zero-capacity realloc
+path. These guards do not replace native production serialization or parsing.
+
+`BuildProposalTransaction` is the thirteenth clean-source/package consumer workflow.
+All tests are offline Linux x86_64 using synthetic public data. Full non-sparse
+`protocol_parameters` snapshots remain required, along with contextual body keys
+23–27, remaining purpose mappings, explicit frames, evaluators and balancing.

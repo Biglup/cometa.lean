@@ -20,7 +20,7 @@ import Cometa.Lovelace
 import Cometa.Output
 import Cometa.Withdrawals
 import Cometa.Certificate
-import Cometa.Voting
+import Cometa.Proposal
 
 /-! Explicit body construction and inspection using native constructors, setters,
 readers and getters. Imported bodies retain all their original bytes, including
@@ -54,6 +54,10 @@ structure Config where
   certificates : Option Certificates := none
   /-- Governance votes with unique voter/action pairs. -/
   votingProcedures : Option VotingProcedures := none
+  /-- Ordered governance proposals and explicit deposits. -/
+  proposals : Option Proposals := none
+  /-- Legacy epoch update; callers must select an era that permits it. -/
+  legacyUpdate : Option LegacyUpdate := none
   /-- Reward withdrawals; absence differs from an explicitly empty map. -/
   withdrawals : Option Withdrawals := none
   /-- Auxiliary-data commitment, without constructing or checking its payload. -/
@@ -124,6 +128,8 @@ private def Config.toNative (config : Config) : EIO Error Internal.Component := 
   fields := addNumber 21 (config.treasuryValue.map fun coin => coin.value.toUInt64) fields
   fields := addNumber 22 (config.donation.map fun coin => coin.value.toUInt64) fields
   fields := addBytes 4 (config.certificates.map Certificates.toCbor) fields
+  fields := addBytes 6 (config.legacyUpdate.map LegacyUpdate.toCbor) fields
+  fields := addBytes 20 (config.proposals.map Proposals.toCbor) fields
   fields := addBytes 19 (config.votingProcedures.map VotingProcedures.toCbor) fields
   fields := addBytes 5 (config.withdrawals.map Withdrawals.toCbor) fields
   fields := addBytes 7 (config.auxiliaryDataHash.map Hash.bytes) fields
@@ -159,6 +165,8 @@ private def readConfig (fee : UInt64) (fields : List Internal.Component) : EIO E
     | 0 | 1 => pure ()
     | 3 => config := { config with invalidAfter := some number }
     | 4 => config := { config with certificates := some (← Certificates.ofCbor bytes) }
+    | 6 => config := { config with legacyUpdate := some (← LegacyUpdate.ofCbor bytes) }
+    | 20 => config := { config with proposals := some (← Proposals.ofCbor bytes) }
     | 19 => config := { config with votingProcedures := some (← VotingProcedures.ofCbor bytes) }
     | 5 => config := { config with withdrawals := some (← Withdrawals.ofCbor bytes) }
     | 8 => config := { config with invalidBefore := some number }

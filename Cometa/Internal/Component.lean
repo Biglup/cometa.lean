@@ -41,7 +41,11 @@ bytes rather than CBOR), 13 withdrawal map, 14 metadatum, 15 metadata,
 22 redeemer, 23 redeemers, 24 cost models, 25 complete witness set, 26 anchor, 27 DRep, 28 certificate, 29 certificates,
 30 voting procedures, 31 unit interval, 32 relay, 33 pool metadata,
 34 BLS public material, 35 pool owners, 36 relays, 37 embedded pool-parameter group,
-38 MIR certificate.
+38 MIR certificate, 39 protocol version, 40 execution units, 41 execution prices,
+42 pool thresholds, 43 DRep thresholds, 44 sparse protocol update,
+45 proposed updates, 46 legacy update, 47 constitution, 48 governance action ID,
+49 committee credentials, 50 committee members, 51 governance action,
+52 proposal, 53 proposal collection.
 -/
 @[extern "cometa_lean_component_encode"]
 opaque componentEncode (family : UInt8) (fields : @& Component) : EIO UInt32 ByteArray
