@@ -1186,6 +1186,11 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 
 /* Certificate wrappers depend on the pool and MIR helpers above. */
 #include "cometa_governance.h"
+/* Protocol update codecs precede transaction body construction. */
+#include "cometa_protocol.h"
+/* Proposals depend on protocol updates and governance anchors. */
+#include "cometa_proposals.h"
+/* Body construction consumes the protocol codecs. */
 #include "cometa_transaction_build.h"
 
 /* Key-witness merging uses body and auxiliary serialization helpers above. */
@@ -1274,6 +1279,135 @@ cometa_lean_component_encode(uint8_t family, b_lean_obj_arg fields)
       break;
     }
 
+    case 51:
+      code = encode_action(fields, &bytes);
+      break;
+    case 45:
+    {
+      cardano_proposed_param_updates_t* value = NULL;
+      code                                    = build_proposed_param_updates(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_proposed_param_updates(value, &bytes);
+      cardano_proposed_param_updates_unref(&value);
+      break;
+    }
+    case 46:
+    {
+      cardano_update_t* value = NULL;
+      code                    = build_update(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_update(value, &bytes);
+      cardano_update_unref(&value);
+      break;
+    }
+    case 47:
+    {
+      cardano_constitution_t* value = NULL;
+      code                          = build_constitution(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_constitution(value, &bytes);
+      cardano_constitution_unref(&value);
+      break;
+    }
+    case 48:
+    {
+      cardano_governance_action_id_t* value = NULL;
+      code                                  = build_governance_action_id(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_governance_action_id(value, &bytes);
+      cardano_governance_action_id_unref(&value);
+      break;
+    }
+    case 49:
+    {
+      cardano_credential_set_t* value = NULL;
+      code                            = build_credential_set(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_credential_set(value, &bytes);
+      cardano_credential_set_unref(&value);
+      break;
+    }
+    case 50:
+    {
+      cardano_committee_members_map_t* value = NULL;
+      code                                   = build_committee_members_map(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_committee_members_map(value, &bytes);
+      cardano_committee_members_map_unref(&value);
+      break;
+    }
+    case 52:
+    {
+      cardano_proposal_procedure_t* value = NULL;
+      code                                = build_proposal_procedure(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_proposal_procedure(value, &bytes);
+      cardano_proposal_procedure_unref(&value);
+      break;
+    }
+    case 53:
+    {
+      cardano_proposal_procedure_set_t* value = NULL;
+      code                                    = build_proposal_procedure_set(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_proposal_procedure_set(value, &bytes);
+      cardano_proposal_procedure_set_unref(&value);
+      break;
+    }
+    case 39:
+    {
+      cardano_protocol_version_t* value = NULL;
+      code                              = build_protocol_version(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_protocol_version(value, &bytes);
+      cardano_protocol_version_unref(&value);
+      break;
+    }
+    case 40:
+    {
+      cardano_ex_units_t* value = NULL;
+      code                      = build_ex_units(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_ex_units(value, &bytes);
+      cardano_ex_units_unref(&value);
+      break;
+    }
+    case 41:
+    {
+      cardano_ex_unit_prices_t* value = NULL;
+      code                            = build_ex_unit_prices(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_ex_unit_prices(value, &bytes);
+      cardano_ex_unit_prices_unref(&value);
+      break;
+    }
+    case 42:
+    {
+      cardano_pool_voting_thresholds_t* value = NULL;
+      code                                    = build_pool_voting_thresholds(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_pool_voting_thresholds(value, &bytes);
+      cardano_pool_voting_thresholds_unref(&value);
+      break;
+    }
+    case 43:
+    {
+      cardano_drep_voting_thresholds_t* value = NULL;
+      code                                    = build_drep_voting_thresholds(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_drep_voting_thresholds(value, &bytes);
+      cardano_drep_voting_thresholds_unref(&value);
+      break;
+    }
+    case 44:
+    {
+      cardano_protocol_param_update_t* value = NULL;
+      code                                   = build_protocol_param_update(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_protocol_param_update(value, &bytes);
+      cardano_protocol_param_update_unref(&value);
+      break;
+    }
     case 38:
     {
       cardano_mir_cert_t* value = NULL;
@@ -1652,6 +1786,135 @@ cometa_lean_component_decode(uint8_t family, b_lean_obj_arg bytes)
       break;
     }
 
+    case 51:
+      code = decode_action(bytes, &fields);
+      break;
+    case 45:
+    {
+      cardano_proposed_param_updates_t* value = NULL;
+      code                                    = parse_proposed_param_updates(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_proposed_param_updates(value, &fields);
+      cardano_proposed_param_updates_unref(&value);
+      break;
+    }
+    case 46:
+    {
+      cardano_update_t* value = NULL;
+      code                    = parse_update(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_update(value, &fields);
+      cardano_update_unref(&value);
+      break;
+    }
+    case 47:
+    {
+      cardano_constitution_t* value = NULL;
+      code                          = parse_constitution(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_constitution(value, &fields);
+      cardano_constitution_unref(&value);
+      break;
+    }
+    case 48:
+    {
+      cardano_governance_action_id_t* value = NULL;
+      code                                  = parse_governance_action_id(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_governance_action_id(value, &fields);
+      cardano_governance_action_id_unref(&value);
+      break;
+    }
+    case 49:
+    {
+      cardano_credential_set_t* value = NULL;
+      code                            = parse_credential_set(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_credential_set(value, &fields);
+      cardano_credential_set_unref(&value);
+      break;
+    }
+    case 50:
+    {
+      cardano_committee_members_map_t* value = NULL;
+      code                                   = parse_committee_members_map(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_committee_members_map(value, &fields);
+      cardano_committee_members_map_unref(&value);
+      break;
+    }
+    case 52:
+    {
+      cardano_proposal_procedure_t* value = NULL;
+      code                                = parse_proposal_procedure(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_proposal_procedure(value, &fields);
+      cardano_proposal_procedure_unref(&value);
+      break;
+    }
+    case 53:
+    {
+      cardano_proposal_procedure_set_t* value = NULL;
+      code                                    = parse_proposal_procedure_set(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_proposal_procedure_set(value, &fields);
+      cardano_proposal_procedure_set_unref(&value);
+      break;
+    }
+    case 39:
+    {
+      cardano_protocol_version_t* value = NULL;
+      code                              = parse_protocol_version(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_protocol_version(value, &fields);
+      cardano_protocol_version_unref(&value);
+      break;
+    }
+    case 40:
+    {
+      cardano_ex_units_t* value = NULL;
+      code                      = parse_ex_units(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_ex_units(value, &fields);
+      cardano_ex_units_unref(&value);
+      break;
+    }
+    case 41:
+    {
+      cardano_ex_unit_prices_t* value = NULL;
+      code                            = parse_ex_unit_prices(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_ex_unit_prices(value, &fields);
+      cardano_ex_unit_prices_unref(&value);
+      break;
+    }
+    case 42:
+    {
+      cardano_pool_voting_thresholds_t* value = NULL;
+      code                                    = parse_pool_voting_thresholds(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_pool_voting_thresholds(value, &fields);
+      cardano_pool_voting_thresholds_unref(&value);
+      break;
+    }
+    case 43:
+    {
+      cardano_drep_voting_thresholds_t* value = NULL;
+      code                                    = parse_drep_voting_thresholds(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_drep_voting_thresholds(value, &fields);
+      cardano_drep_voting_thresholds_unref(&value);
+      break;
+    }
+    case 44:
+    {
+      cardano_protocol_param_update_t* value = NULL;
+      code                                   = parse_protocol_param_update(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_protocol_param_update(value, &fields);
+      cardano_protocol_param_update_unref(&value);
+      break;
+    }
     case 38:
     {
       cardano_mir_cert_t* value = NULL;

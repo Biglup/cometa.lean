@@ -77,4 +77,8 @@ opaque certificateIndex (transaction certificate : @& ByteArray) : EIO UInt32 UI
 @[extern "cometa_lean_vote_index"]
 opaque voteIndex (transaction : @& ByteArray) (kind : UInt8) (hash : @& ByteArray) : EIO UInt32 UInt64
 
+/-- Native proposal position, matching native serialized contents. -/
+@[extern "cometa_lean_proposal_index"]
+opaque proposalIndex (transaction proposal : @& ByteArray) : EIO UInt32 UInt64
+
 end Cometa.Internal

@@ -276,6 +276,11 @@ return a native error. The first matching occurrence wins when duplicates exist.
 def certificateIndex (transaction : Transaction) (certificate : Certificate) : EIO Error UInt64 :=
   (Internal.certificateIndex transaction.cbor certificate.toCbor).adapt (.native "Transaction.certificateIndex")
 
+/-- Native proposal position for a proposing redeemer. Repeated identical proposals
+resolve to the first matching serialized entry; absent proposals return an error. -/
+def proposalIndex (transaction : Transaction) (proposal : Proposal) : EIO Error UInt64 :=
+  (Internal.proposalIndex transaction.cbor proposal.toCbor).adapt (.native "Transaction.proposalIndex")
+
 /-- Native voter purpose index. Ledger order puts scripts before keys within a
 role; it differs from CBOR map order. An absent voter returns a native error.
 -/

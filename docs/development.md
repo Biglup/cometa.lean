@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -53,11 +53,13 @@ lake env leanchecker Cometa.UnitInterval
 lake env leanchecker Cometa.Relay
 lake env leanchecker Cometa.Pool
 lake env leanchecker Cometa.Mir
+lake env leanchecker Cometa.Protocol
+lake env leanchecker Cometa.Proposal
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -595,3 +597,20 @@ are bound, but this pinned codec cannot read negative reward adjustments. No
 parallel Lean codec is introduced to hide that baseline limitation. BLS fixtures
 are synthetic public bytes: length checking is not cryptographic verification.
 Tests exercise native malformed/truncated paths independently from pure invariants.
+
+## Proposal and protocol adapter audit
+
+`cometa_protocol.h` and `cometa_proposals.h` use copied Component snapshots; native
+getter references are released inside each call. The rc.7 legacy update getter
+returns a borrowed map; the adapter explicitly acquires its cleanup reference. The proposal-index FFI borrows
+two ByteArrays and returns a boxed UInt64 through EIO. Small rational records,
+all sparse update setters, all seven action constructors and proposal envelopes
+use the pinned native constructors/writers. The protocol adapter forwards to the
+existing cost-model codec rather than duplicating it.
+
+Native parent readers can lose partially populated child references after bad
+array endings. Preflight validates those shapes using native readers before
+calling parent decoders. It also rejects duplicate sparse keys, invalid nonce
+discriminators/widths and malformed nested anchors/reward accounts. Neutral nonce
+construction skips the native zero-length buffer write. The tests include every
+truncated prefix and malformed nested endings; run them under Valgrind as above.

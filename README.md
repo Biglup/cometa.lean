@@ -73,6 +73,7 @@ independent-consumer checks, memory checks, and API documentation generation.
 | [InspectTransaction.lean](Examples/InspectTransaction.lean) | Read transaction CBOR, calculate its ID, and inspect its fee, inputs, and output summaries. |
 | [BuildOutput.lean](Examples/BuildOutput.lean) | Construct a multi-asset output, check its encoding through C, and decode its assets, inline datum and reference script. |
 | [BuildTransaction.lean](Examples/BuildTransaction.lean) | Read a supplied UTxO, create payment and change outputs, and assemble an unsigned transaction with explicit fee and validity. |
+| [BuildProposalTransaction.lean](Examples/BuildProposalTransaction.lean) | Propose a protocol update, account for an explicit deposit/fee, and inspect the proposing redeemer index. |
 | [BuildPoolRegistration.lean](Examples/BuildPoolRegistration.lean) | Construct pool parameters, owners and relays, optionally attach public BLS material, and assemble with an explicit deposit and fee. |
 | [BuildGovernanceTransaction.lean](Examples/BuildGovernanceTransaction.lean) | Register/delegate stake, attach governance votes, account for an explicit deposit/fee, and inspect purpose indices. |
 | [BuildPlutusTransaction.lean](Examples/BuildPlutusTransaction.lean) | Build datum/redeemer/script witnesses, calculate the native commitment, and assemble with explicit fee/budgets. |
@@ -472,7 +473,7 @@ lake exe buildGovernanceTransaction Examples/utxo.cbor.hex \
 
 This offline example uses synthetic identities and an asserted deposit. It emits
 an unsigned transaction; protocol-aware balancing and governance-state validation
-remain separate work. Proposals/actions, protocol updates and contextual
+remain separate work. Contextual
 body fields are still tracked in the [coverage matrix](docs/api-coverage.md).
 
 ## Pool registration and MIR certificates
@@ -518,3 +519,55 @@ or treasury as the source. `MirRewards.ofList` proves credential uniqueness and
 UInt64 amounts; signed MIR reward adjustments are not representable and fail on
 import. `Certificate.create (.mir mir)` adds the result to ordinary body assembly.
 No genesis authority, pot balance or era-validity check is implied.
+
+## Proposals and protocol updates
+
+`ProtocolUpdate.create` accepts a sparse `ProtocolUpdate.Config` covering all 56
+fields supported by the pinned native library (keys 0–56 except 15). Every field
+is optional. `some none` represents an explicitly unbounded `maxPledgeLeverage`,
+an explicit null `perasBootstrapRound`, or neutral `extraEntropy`; `none` omits
+those fields entirely. Non-neutral entropy is a checked 32-byte hash.
+`NonnegativeRational` permits values above one and checks a positive denominator.
+Voting thresholds use `UnitInterval`; protocol-specific bounds and era activation
+remain the caller's responsibility.
+
+`ProposalAction` supports parameter changes, hard forks, treasury withdrawals,
+no-confidence motions, committee updates, new constitutions and informational
+actions. `Constitution`, `CommitteeCredentials` and `CommitteeMembers` provide
+their typed dependencies. `Proposal.create` combines an explicit deposit, reward
+return account, action and anchor. `Proposals.ofList` retains order and repeated
+entries, matching the native collection; it does not establish ledger uniqueness.
+`TransactionBody.Config.proposals` binds body key 20, and
+`Transaction.proposalIndex` finds the first native serialized match for a proposing
+redeemer. Missing proposals return an error.
+
+```lean
+let update ← ProtocolUpdate.create { maxTxSize := some 16384 }
+let proposal ← Proposal.create deposit rewardAccount
+  (.parameterChange update none none) anchor
+let proposals ← Proposals.ofList [proposal]
+let body ← TransactionBody.create {
+  inputs, outputs, fee, proposals := some proposals }
+let transaction ← Transaction.ofBody body
+let index ← transaction.proposalIndex proposal
+```
+
+`ProposedUpdates.ofList` and `LegacyUpdate.create` bind genesis-delegate updates
+and their epoch at body key 6. These are distinct ledger workflows; support in
+the codec does not imply both are accepted in the same era. Imported wrappers
+retain their original bytes; reconstruction uses native writers and may normalize
+inner encodings. Sparse update import rejects unknown/duplicate keys and requires
+a definite-length map, matching the pinned native reader.
+
+```sh
+lake exe buildProposalTransaction Examples/utxo.cbor.hex \
+  stake_test1uqehkck0lajq8gr28t9uxnuvgcqrc6070x3k9r8048z8y5gssrtvn \
+  https://example.com/proposal \
+  2222222222222222222222222222222222222222222222222222222222222222 \
+  16384 2000000 170000
+```
+
+The example prints an unsigned transaction. Deposits, fees, parameter values and
+anchor commitments are supplied by the caller; no network, eligibility, signing
+or submission check is performed. A full protocol-parameter snapshot, contextual
+body fields and protocol-aware balancing remain required coverage.

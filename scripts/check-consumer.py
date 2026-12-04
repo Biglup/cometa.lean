@@ -56,6 +56,7 @@ def verify(source: Path, consumer: Path) -> None:
     shutil.copyfile(source / "Examples/AttachBootstrapWitnesses.lean", consumer / "BootstrapMain.lean")
     shutil.copyfile(source / "Examples/BuildGovernanceTransaction.lean", consumer / "GovernanceMain.lean")
     shutil.copyfile(source / "Examples/BuildPoolRegistration.lean", consumer / "PoolMain.lean")
+    shutil.copyfile(source / "Examples/BuildProposalTransaction.lean", consumer / "ProposalMain.lean")
     (consumer / "lakefile.lean").write_text(
         "import Lake\nopen Lake DSL\npackage consumer\n"
         f"require cometa from {json.dumps(str(source))}\n"
@@ -70,7 +71,8 @@ def verify(source: Path, consumer: Path) -> None:
         "lean_exe buildPlutusTransaction where\n  root := `PlutusMain\n"
         "lean_exe attachBootstrapWitnesses where\n  root := `BootstrapMain\n"
         "lean_exe buildGovernanceTransaction where\n  root := `GovernanceMain\n"
-        "lean_exe buildPoolRegistration where\n  root := `PoolMain\n", encoding="utf-8")
+        "lean_exe buildPoolRegistration where\n  root := `PoolMain\n"
+        "lean_exe buildProposalTransaction where\n  root := `ProposalMain\n", encoding="utf-8")
     address = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
     subprocess.run(["lake", "exe", "inspect", address, "2000000"], cwd=consumer, check=True)
     subprocess.run(["lake", "exe", "inspectTransaction",
@@ -105,6 +107,9 @@ def verify(source: Path, consumer: Path) -> None:
                     "11" * 28, "22" * 32, reward, "11" * 28, "relay.example", "1000000",
                     "340000000", "1", "20", "2000000", "170000",
                     str(source / "Examples/pool-bls.cbor.hex")], cwd=consumer, check=True)
+    subprocess.run(["lake", "exe", "buildProposalTransaction", str(source / "Examples/utxo.cbor.hex"),
+                    reward, "https://example.com/proposal", "22" * 32, "16384", "2000000", "170000"],
+                   cwd=consumer, check=True)
     print("Clean-source downstream consumer passed (automatic native setup)")
 
 
