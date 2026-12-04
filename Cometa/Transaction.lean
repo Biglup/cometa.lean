@@ -15,6 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -/
 
+import Cometa.ScriptWitnesses
 import Cometa.VKeyWitnessSet
 import Cometa.AuxiliaryData
 import Cometa.Address
@@ -173,6 +174,51 @@ def addKeyWitnesses (transaction : Transaction) (additions : VKeyWitnessSet) : E
   let some observed ← merged.keyWitnesses
     | throw (.invalidInput "Native witness merge omitted key witnesses")
   let _ ← EIO.ofExcept (VKeyWitnessSet.checkMerge before additions observed)
+  return merged
+
+/-- Inspect native and Plutus V1–V4 script witnesses, rejecting duplicate hashes.
+Collection presence and tagging are observed before native writer normalization.
+-/
+def scriptWitnesses (transaction : Transaction) : EIO Error ScriptWitnesses := do
+  let fields ← (Internal.transactionScripts transaction.cbor).adapt (.native "Transaction.scriptWitnesses")
+  ScriptWitnesses.ofNative fields
+
+/-- Attach typed native/Plutus scripts through native witness-set operations.
+Repeated hashes in the request are rejected. Already-present hashes are idempotent;
+new collections use `tagged`, while existing collections retain their tags.
+
+Check the observed hash union and retain each existing script's native envelope.
+Body and auxiliary bytes, other native-serialized witness fields, and declared
+validity must remain unchanged. Outer framing can normalize and empty sets can
+be omitted by the native writer. No script evaluation, signer-completeness check,
+script-data-hash calculation, balancing or ledger validation is performed.
+-/
+def addScriptWitnesses (transaction : Transaction) (scripts : List Script)
+    (tagged : Bool := true) : EIO Error Transaction := do
+  unless (scripts.map (fun script => script.hash.bytes)).Nodup do
+    throw (.invalidInput "Duplicate requested script witness hash")
+  let before ← transaction.scriptWitnesses
+  let additions := scripts.filter (fun script => !before.hashes.contains script.hash.bytes)
+  if additions.isEmpty then return transaction
+
+  let bytes ← (Internal.transactionApplyScripts transaction.cbor (additions.map Script.toCbor) tagged)
+    |>.adapt (.native "Transaction.addScriptWitnesses")
+  let merged ← ofCbor bytes
+  unless merged.identifier == transaction.identifier do
+    throw (.invalidInput "Native script attachment changed the transaction ID")
+  let observed ← merged.scriptWitnesses
+  let _ ← EIO.ofExcept (ScriptWitnesses.checkMerge before scripts observed)
+  for script in before.scripts do
+    unless observed.scripts.any (fun value => value.toCbor == script.toCbor) do
+      throw (.invalidInput "Native script attachment changed an existing script encoding")
+  for language in [none, some .v1, some .v2, some .v3, some .v4] do
+    let hasMembers := observed.scripts.any fun script => match script.view, language with
+      | .native _, none => true
+      | .plutus version _, some expected => version == expected
+      | _, _ => false
+    if hasMembers then
+      unless observed.tagged language == some ((before.tagged language).getD tagged) do
+        throw (.invalidInput "Native script attachment changed collection tagging")
   return merged
 
 /-- Parse strict hexadecimal transaction CBOR. No prefix or whitespace is accepted. -/

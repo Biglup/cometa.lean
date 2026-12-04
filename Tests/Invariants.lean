@@ -239,3 +239,14 @@ example (before additions result : VKeyWitnessSet)
   let bytes ← EIO.ofExcept (Hex.toBytes Tests.WitnessFixtures.emptyMessageWitness)
   let witness ← VKeyWitness.ofCbor bytes
   witness.verify ByteArray.empty : EIO Error Bool).toIO (IO.userError ∘ toString)
+
+example (witnesses : ScriptWitnesses) : witnesses.hashes.Nodup := witnesses.hashes_unique
+
+example (before : ScriptWitnesses) (additions : List Script) (result : ScriptWitnesses)
+    (success : (ScriptWitnesses.checkMerge before additions result).isOk = true) :
+    ScriptWitnesses.MergeResult before additions result :=
+  ScriptWitnesses.checkMerge_sound before additions result success
+
+/-- error: Unknown constant `Cometa.ScriptWitnesses.mk` -/
+#guard_msgs in
+#check ScriptWitnesses.mk

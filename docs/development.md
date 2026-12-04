@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -38,11 +38,12 @@ lake env leanchecker Cometa.Metadata
 lake env leanchecker Cometa.AuxiliaryData
 lake env leanchecker Cometa.VKeyWitness
 lake env leanchecker Cometa.VKeyWitnessSet
+lake env leanchecker Cometa.ScriptWitnesses
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -408,3 +409,39 @@ and conflicting keys, both tag styles, historical/block frames and all remaining
 witness kinds together. These are offline Linux x86_64 conformance tests. The Lean
 length/uniqueness/merge-checker proofs describe checked values; signature correctness
 and ledger authorization are not claimed as kernel-proved facts.
+
+## Script-witness audit
+
+`cbits/cometa_script_witnesses.h` is a tracked Lake input included after key-witness
+helpers. The pinned native audit covers `witness_set/witness_set.c`, all five
+`*_script_set.c` implementations, `scripts/script.c`, native/Plutus payload codecs,
+and `transaction/transaction.c`. Script sets append without deduplication. Lean
+rejects duplicate incoming/observed hashes and filters already-present hashes
+before calling `cardano_witness_set_add_script`. A hash includes the language;
+no collision-resistance theorem is asserted.
+
+Set getters, element getters and wrapper constructors acquire references; all are
+released after copied snapshots are built. The native append helper releases its
+local set reference before appending, but the witness object retains that set;
+the pinned unref only nulls a pointer when its last reference is released. New
+collections are initialized explicitly for tagging. Existing tags remain intact.
+No cache-clear call is used. Before mutation, body/auxiliary bytes and the native
+serialization of all non-script witness fields are captured. The latter temporarily
+detaches script collections on a call-local object, holds owned references, and
+restores every field even on errors. After native serialization, a fresh parse is
+checked against those snapshots; Lean additionally checks ID, hash union, existing
+script envelopes, uniqueness and the resulting collection tags.
+
+Generated Lean 4.36.0 C declares `transaction_scripts(lean_object*)` and
+`transaction_apply_scripts(lean_object*, lean_object*, uint8_t)`. The two objects
+are borrowed, the Bool is unboxed, and the erased world token is not passed to C.
+The result is the existing `EIO UInt32` layout with copied Component/ByteArray
+values. Every acquired C reference and recoverable failure path is released.
+
+Tests cover all five families, exact hand-encoded transactions, nonminimal body
+and native script encodings, duplicate requests/imports, all other witness kinds
+and auxiliary data together, still-valid existing signatures, key attachment after
+script attachment, historical/block frames, omitted empty fields, retained tag
+choices, truncation, malformed collections and repeated ownership paths. The
+file-based example is the eighth clean-source and release-consumer workflow.
+Fixtures use only a public test-key hash and opaque synthetic Plutus bytes.
