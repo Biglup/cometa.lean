@@ -117,11 +117,11 @@ private def testBodyIdentity : IO Unit := do
     "nested duplicate output keys"
   reject (UTxO.ofCbor (← hex ("82" ++ inputHex ++ duplicateOutput))) "UTxO duplicate output keys"
 
-  let extraBytes ← hex "a40080018002000480"
+  let extraBytes ← hex "a40080018002001480"
   let extra ← native (TransactionBody.ofCbor extraBytes)
   check (extra.hasAdditionalFields && extra.toCbor == extraBytes) "unmodeled body fields preserved"
   reject (EIO.ofExcept extra.toConfig) "lossy reconstruction configuration"
-  check ((← native (Transaction.ofBody extra)).toHex == "84a40080018002000480a0f5f6")
+  check ((← native (Transaction.ofBody extra)).toHex == "84a40080018002001480a0f5f6")
     "assembly retains unmodeled fields"
 
   for size in [:body.toCbor.size] do

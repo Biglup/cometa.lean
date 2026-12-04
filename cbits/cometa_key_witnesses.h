@@ -174,12 +174,19 @@ check_transaction_key_witnesses(lean_object* bytes)
   cardano_cbor_reader_t* reader = cardano_cbor_reader_new(lean_sarray_cptr(bytes), lean_sarray_size(bytes));
   if (reader == NULL)
     return CARDANO_ERROR_MEMORY_ALLOCATION_FAILED;
-  cardano_error_t code;
-  int64_t         length;
+  cardano_buffer_t* body       = NULL;
+  lean_object*      body_bytes = NULL;
+  cardano_error_t   code;
+  int64_t           length;
   TRY(cardano_cbor_reader_read_start_array(reader, &length));
-  TRY(cardano_cbor_reader_skip_value(reader));
+  TRY(cardano_cbor_reader_read_encoded_value(reader, &body));
+  body_bytes = copy_bytes(cardano_buffer_get_data(body), cardano_buffer_get_size(body));
+  TRY(check_body_outputs(body_bytes));
   TRY(check_witness_map_reader(reader));
 cleanup:
+  if (body_bytes != NULL)
+    lean_dec(body_bytes);
+  cardano_buffer_unref(&body);
   cardano_cbor_reader_unref(&reader);
   return code;
 }

@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -46,11 +46,14 @@ lake env leanchecker Cometa.Redeemer
 lake env leanchecker Cometa.Redeemers
 lake env leanchecker Cometa.CostModels
 lake env leanchecker Cometa.WitnessSet
+lake env leanchecker Cometa.Governance
+lake env leanchecker Cometa.Certificate
+lake env leanchecker Cometa.Voting
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -504,3 +507,46 @@ bootstrap cleanup, truncated standalone/full witnesses and repeated assembly.
 The two new single-file workflows bring the clean and packaged consumer checks
 to ten examples. They remain offline Linux x86_64 conformance evidence; synthetic
 scripts/models are not evaluated and no live-network or other-platform claim is made.
+
+## Certificate and voting adapter audit
+
+`cbits/cometa_governance.h` is tracked by Lake and included before body helpers.
+Families 26–30 use the existing copied Component ABI for anchors, DReps,
+certificates/collections and voting maps. The pinned native audit covers
+`common/{anchor,drep,governance_action_id}.c`, `certs/certificate.c`, the seventeen
+bound certificate implementations and `certs/certificate_set.c`,
+`voting_procedures/{voter,voting_procedure,voting_procedure_map,voting_procedures}.c`,
+`transaction_body/transaction_body.c` and native transaction purpose-index functions
+at revision `a6f659d780f17b60ebafa170af919cca8173df09`.
+
+Constructors retain children, typed certificate getters acquire references, and
+list/map getters return owned references. Temporary children and partially populated
+out-pointers are released on all recoverable paths, with reused pointers reset.
+Anchor URL getter sizes include a terminal NUL; that byte is excluded from the
+copied Lean buffer. A native-reader preflight rejects embedded NULs and overlong
+URLs before native import can silently truncate them. No URL is fetched.
+
+A certificate child reader may allocate before rejecting its array ending, while
+the generic certificate wrapper fails to release that child. Preflight calls the
+concrete native child reader and always unreferences its output. Collection and
+full-transaction paths share that guard. Full-transaction preflight now also invokes
+the body-field guards instead of skipping the body. Voting preflight parses through
+the native child readers and uses native map identity lookup to reject ambiguous
+repeated voter/action pairs before key-based getters can hide a conflicting vote. It rejects per-voter empty maps that the native
+parser would discard. All production codecs remain native.
+
+The native certificate writer always emits tag 258 and preserves duplicates/order.
+The Lean collection does not imply ledger uniqueness. Pool-registration and MIR
+imports retain exact bytes with an absent typed view. Native body serialization can
+normalize nested encodings on reconstruction; imported body assembly retains its
+cache. Certificate lookup matches native serialized contents and returns the first
+match. Voter purpose ordering is delegated to the native ledger-order routine and
+explicitly tested against the different CBOR map ordering.
+
+Generated Lean 4.36 C confirms `certificate_index(lean_object*, lean_object*)` and
+`vote_index(lean_object*, uint8_t, lean_object*)`: byte arrays are borrowed, the voter
+kind is unboxed, the world is erased, and UInt64 results use `lean_box_uint64` in an
+owned EIO result. The existing Component ABI remains unchanged. The independent
+body-hash vector uses Python `hashlib.blake2b(bytes.fromhex(body), digest_size=32)`.
+The new tests remain offline conformance evidence, with constructor privacy and the
+voting uniqueness theorem checked separately from native execution.

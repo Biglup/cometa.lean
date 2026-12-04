@@ -285,6 +285,24 @@ consumer examples, 17 packaging tests, source/format/workflow checks and Valgrin
 with zero errors and no definite leaks. Live networks and other platforms are not
 claimed. Documentation and packaged-consumer checks are repeated by CI.
 
+## Registration, delegation and governance voting delivery
+
+Added seventeen typed certificate alternatives together with anchors, all DRep
+targets, all voter/vote kinds, checked voting maps, certificate collections, body
+keys 4/19, native certificate/voter purpose indices and a complete offline
+registration/delegation/voting example. Imported pool-registration and MIR remain
+opaque, without claiming typed parity. The example accounts for an explicitly
+supplied deposit and fee; protocol-state validation and balancing remain open.
+
+This bounds the first ledger-component PR around a usable certificate/voting
+workflow. Pool registration brings its own pool/relay/owner/BLS dependency graph;
+proposals bring the protocol-update/constitution/action graph; contextual bodies
+bring subtransaction and balance-interval dependencies. Those are substantial
+follow-on bundles, not individual-type PRs. All remain in delivery group 1 below.
+The eleventh consumer workflow, all-variant vectors, malformed-child ownership
+regressions, native purpose-order checks and pure uniqueness/privacy checks are
+included in this PR.
+
 ## Remaining implementation sequence
 
 Delivery is grouped by complete capabilities, not one PR per type or C function.

@@ -41,7 +41,8 @@ The native adapter uses cardano-c **2.0.0-rc.7**; the toolchain is pinned to
 The API constructs multi-asset outputs, native and versioned Plutus scripts, and
 Plutus data. It now constructs checked input sets, UTxOs, core transaction bodies,
 reward accounts, withdrawal maps, metadata, auxiliary data, and unsigned transactions
-through cardano-c. Wallets, remaining advanced body
+through cardano-c. Staking/delegation, DRep and committee certificates and governance
+voting now have typed construction and native purpose-index lookup. Wallets, remaining advanced body
 APIs, balancing, wallet signing, and submission are still being implemented.
 Complete typed witness sets support key/bootstrap signatures, native/Plutus scripts,
 datums and all seven redeemer purposes. Native script-data commitments and checked
@@ -72,6 +73,7 @@ independent-consumer checks, memory checks, and API documentation generation.
 | [InspectTransaction.lean](Examples/InspectTransaction.lean) | Read transaction CBOR, calculate its ID, and inspect its fee, inputs, and output summaries. |
 | [BuildOutput.lean](Examples/BuildOutput.lean) | Construct a multi-asset output, check its encoding through C, and decode its assets, inline datum and reference script. |
 | [BuildTransaction.lean](Examples/BuildTransaction.lean) | Read a supplied UTxO, create payment and change outputs, and assemble an unsigned transaction with explicit fee and validity. |
+| [BuildGovernanceTransaction.lean](Examples/BuildGovernanceTransaction.lean) | Register/delegate stake, attach governance votes, account for an explicit deposit/fee, and inspect purpose indices. |
 | [BuildPlutusTransaction.lean](Examples/BuildPlutusTransaction.lean) | Build datum/redeemer/script witnesses, calculate the native commitment, and assemble with explicit fee/budgets. |
 | [AttachBootstrapWitnesses.lean](Examples/AttachBootstrapWitnesses.lean) | Verify external Byron bootstrap signatures and replace witnesses with commitment checks. |
 | [AttachScriptWitnesses.lean](Examples/AttachScriptWitnesses.lean) | Attach typed native/Plutus script envelopes while preserving body identity and other payloads. |
@@ -435,3 +437,39 @@ Neither example evaluates scripts, checks input/address authority, supplies
 collateral, balances protocol fees, unlocks a wallet or submits. The bootstrap
 fixture uses a public external signature; address association and complete signer
 coverage remain contextual checks.
+
+## Certificates and governance voting
+
+`Certificate.create` accepts seventeen `CertificateView` alternatives: legacy stake
+registration/deregistration, stake delegation, pool retirement, genesis delegation,
+explicit-deposit registration/unregistration, vote delegation and combined
+stake/vote registration/delegation, committee authorization/resignation, and DRep
+registration/unregistration/update. `DRep` represents credential, always-abstain and
+always-no-confidence targets. Optional `Anchor` values carry a metadata URL and
+32-byte content hash; construction does not fetch or verify metadata.
+
+`Certificates.ofList` preserves order and duplicates using the native tagged
+writer. `Certificate.ofCbor` retains pool-registration and MIR bytes, but their
+`view` is `none`: typed construction for those two alternatives remains open.
+`VotingProcedures.ofList` accepts all five voter identities and three vote choices,
+rejecting duplicate voter/action pairs before native map insertion. Imported empty
+per-voter maps are rejected because the native parser drops them; the empty outer
+map is supported. Anchor URLs require 1–128 UTF-8 bytes without embedded NULs.
+
+Set `TransactionBody.Config.certificates` and `.votingProcedures` to include these
+components. `Transaction.certificateIndex` and `.voteIndex` call the native purpose
+index functions. Voter purpose order differs from CBOR map order: script voters
+precede key voters within each role. These indices support redeemer construction;
+they do not assert voting eligibility, stake state or witness completeness.
+
+```sh
+lake exe buildGovernanceTransaction Examples/utxo.cbor.hex \
+  11111111111111111111111111111111111111111111111111111111 \
+  2222222222222222222222222222222222222222222222222222222222222222 \
+  0 2000000 170000
+```
+
+This offline example uses synthetic identities and an asserted deposit. It emits
+an unsigned transaction; protocol-aware balancing and governance-state validation
+remain separate work. Proposals/actions, protocol updates, pools/BLS and contextual
+body fields are still tracked in the [coverage matrix](docs/api-coverage.md).

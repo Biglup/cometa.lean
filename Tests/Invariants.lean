@@ -329,3 +329,35 @@ example (value : WitnessSet) : WitnessSet := { value with keys := none }
 /-- error: invalid {...} notation, constructor for `ScriptWitnesses` is marked as private -/
 #guard_msgs in
 example (value : ScriptWitnesses) : ScriptWitnesses := { value with scripts := [] }
+
+/-- error: Unknown constant `Cometa.Anchor.mk` -/
+#guard_msgs in
+#check Anchor.mk
+
+/-- error: invalid {...} notation, constructor for `Anchor` is marked as private -/
+#guard_msgs in
+example (value : Anchor) : Anchor := { value with url := "" }
+
+/-- error: Unknown constant `Cometa.Certificate.mk` -/
+#guard_msgs in
+#check Certificate.mk
+
+/-- error: invalid {...} notation, constructor for `Certificate` is marked as private -/
+#guard_msgs in
+example (value : Certificate) : Certificate := { value with view := none }
+
+/-- error: Unknown constant `Cometa.Certificates.mk` -/
+#guard_msgs in
+#check Certificates.mk
+
+/-- error: invalid {...} notation, constructor for `Certificates` is marked as private -/
+#guard_msgs in
+example (value : Certificates) : Certificates := { value with values := [] }
+
+/-- error: Unknown constant `Cometa.VotingProcedures.mk` -/
+#guard_msgs in
+#check VotingProcedures.mk
+
+/-- error: invalid {...} notation, constructor for `VotingProcedures` is marked as private -/
+#guard_msgs in
+example (value : VotingProcedures) : VotingProcedures := { value with entries := [] }

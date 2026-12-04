@@ -270,6 +270,24 @@ def replaceWitnesses (transaction : Transaction) (replacement : WitnessSet) (mod
     EIO Error Transaction := do
   withWitnesses (← transaction.body) replacement models (← transaction.auxiliaryData) transaction.validity
 
+/-- Native certificate purpose index by serialized contents; absent certificates
+return a native error. The first matching occurrence wins when duplicates exist.
+-/
+def certificateIndex (transaction : Transaction) (certificate : Certificate) : EIO Error UInt64 :=
+  (Internal.certificateIndex transaction.cbor certificate.toCbor).adapt (.native "Transaction.certificateIndex")
+
+/-- Native voter purpose index. Ledger order puts scripts before keys within a
+role; it differs from CBOR map order. An absent voter returns a native error.
+-/
+def voteIndex (transaction : Transaction) (voter : Voter) : EIO Error UInt64 := do
+  let (kind, hash) : UInt8 × Hash 28 := match voter with
+    | .committee (.key hash) => (0, hash)
+    | .committee (.script hash) => (1, hash)
+    | .drep (.key hash) => (2, hash)
+    | .drep (.script hash) => (3, hash)
+    | .stakePool hash => (4, hash)
+  (Internal.voteIndex transaction.cbor kind hash.bytes).adapt (.native "Transaction.voteIndex")
+
 /-- Find an existing redeemer's position in native canonical purpose/index order.
 The supplied index is a purpose-relative index, not an arbitrary witness-array
 position. Missing pointers return the native element-not-found error.
