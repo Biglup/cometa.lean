@@ -52,10 +52,10 @@ audit. Reconcile the baseline whenever upstream changes.
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
-| Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update fields, prices/budgets, version and voting thresholds implemented; full snapshots and protocol/era rules remain open |
+| Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Missing |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
-| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Lovelace payment-intention model only |
+| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fee/minimum-ADA/serialized-size primitives and checked execution totals; automatic balancing, witness estimates and state-dependent accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | Missing |
 
@@ -369,8 +369,7 @@ or construction. Empty per-voter
 maps are rejected because native parsing drops them. Empty outer voting maps remain
 supported. Anchors reject embedded NULs before the native parser can truncate URLs.
 
-The remaining ledger work is still required: full protocol
-parameter snapshots, contextual subtransactions, guards/deposits/balance intervals,
+The remaining ledger work is still required: contextual subtransactions, guards/deposits/balance intervals,
 remaining purpose mappings and explicit frame selection.
 
 ## Pool and MIR implementation evidence
@@ -486,6 +485,45 @@ The empty neutral nonce avoids the pinned buffer writer's zero-capacity realloc
 path. These guards do not replace native production serialization or parsing.
 
 `BuildProposalTransaction` is the thirteenth clean-source/package consumer workflow.
-All tests are offline Linux x86_64 using synthetic public data. Full non-sparse
-`protocol_parameters` snapshots remain required, along with contextual body keys
-23–27, remaining purpose mappings, explicit frames, evaluators and balancing.
+All tests are offline Linux x86_64 using synthetic public data. Full non-sparse snapshots are implemented below. Contextual body keys 23–27,
+remaining purpose mappings, explicit frames, evaluators and balancing remain required.
+
+## Full parameter context and fee implementation evidence
+
+| Native boundary | Public Lean API | Evidence and limits |
+| --- | --- | --- |
+| `cardano_protocol_parameters_new`, all field setters/getters | `ProtocolParameters.Config/create/view/nativeDefaults` | All 56 fields, nullable defaults, neutral nonce, full copied ownership; no native CBOR codec exists |
+| Full-context reconstruction after sparse application | `ProtocolParameters.applyUpdate` | Omitted fields retained; explicit null/unbounded/neutral cases preserved; native range failures propagated |
+| Signed `max_value_size` setter | `maxValueSizeBound`, `max_value_size_fits` | Nonnegative Int64 range checked before narrowing; constructor and record-update privacy tested |
+| Newer UInt16/UInt32 setter checks | Full parameter construction | Exact boundaries and rejection at maximum + 1; zero stride retains the native constructor sentinel |
+| `cardano_get_serialized_{coin,output,script,transaction}_size` | `Fee.coinSize/outputSize/scriptSize/transactionSize` | Every coin-width boundary, native/Plutus V1–V4 payload sizing, actual transaction frame |
+| `cardano_compute_min_ada_required` | `Fee.minimumAda` | Literal output vector, shrinking/growing coin widths, zero price, conservative overflow guard |
+| `cardano_compute_min_fee_without_scripts` | `Fee.linear` | Literal formula excluding isValid, multiplication/addition overflow |
+| `cardano_compute_script_ref_fee` and `_with_params` | `Fee.referenceScriptsWithPrice/referenceScripts` | Native default and custom tiers, 25,600-byte transition, exact fractional flooring, duplicate-reference rejection |
+| `cardano_compute_min_script_fee` | `Fee.scripts` | Ceiling of combined execution prices, reference charges, exact values above double precision, overflow failures |
+| `cardano_compute_transaction_fee` | `Fee.minimum` | Full native fee, exact reference-input coverage and uniqueness; no contextual body quotation yet |
+| `cardano_get_total_ex_units_in_redeemers` | `Fee.totalExUnits` | Exact UInt64 maximum, overflowing sums rejected before native aggregation |
+
+The full-snapshot field list matches the 56 update fields above. The deprecated
+`ref_inputs_cost_per_multi_asset_policy` getter/setter aliases the per-byte field
+in rc.7 and is not a distinct parameter. Full setters accept UInt32 values for
+keys 34–36, 40–42, 45–46, 48–49 and present key 53; keys 43, 51 and 52 fit UInt16.
+Key 22 is restricted to nonnegative Int64. Nullable snapshot ratios are keys 37,
+38 and 50; nullable bootstrap round is key 53. The zero stride constructor default
+is preserved without invoking the native positive-only setter. Constructor
+placeholders are explicitly exposed as such, never treated as network state.
+
+All native getters are copied while their parent is live. Native fee helpers
+remain the production implementation; preflight only rejects unsafe aggregate
+sums/products and validates resolution. The minimum-ADA guard bounds the output
+size plus 160 overhead bytes and at most eight extra coin bytes before multiplying.
+It can reject extreme prices whose final result would fit but whose conservative
+bound would not. Contextual bodies are rejected by full/script quotation rather
+than assuming top-level reference inputs describe a whole batch. Linear fee and
+size inspection do not imply contextual balancing coverage.
+
+`Tests/Fees.lean` uses synthetic parameters and literal/independent arithmetic
+vectors. `InspectTransactionCosts` is the fourteenth clean-source/archive consumer
+workflow. Validation is offline Linux x86_64. Fee sufficiency for supplied bytes
+and budgets does not establish witness completeness, script validity, current
+protocol context, balance or ledger acceptance.

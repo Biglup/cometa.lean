@@ -73,6 +73,7 @@ independent-consumer checks, memory checks, and API documentation generation.
 | [InspectTransaction.lean](Examples/InspectTransaction.lean) | Read transaction CBOR, calculate its ID, and inspect its fee, inputs, and output summaries. |
 | [BuildOutput.lean](Examples/BuildOutput.lean) | Construct a multi-asset output, check its encoding through C, and decode its assets, inline datum and reference script. |
 | [BuildTransaction.lean](Examples/BuildTransaction.lean) | Read a supplied UTxO, create payment and change outputs, and assemble an unsigned transaction with explicit fee and validity. |
+| [InspectTransactionCosts.lean](Examples/InspectTransactionCosts.lean) | Calculate native fees, output minimum ADA and serialized sizes from caller-supplied prices and resolved reference inputs. |
 | [BuildProposalTransaction.lean](Examples/BuildProposalTransaction.lean) | Propose a protocol update, account for an explicit deposit/fee, and inspect the proposing redeemer index. |
 | [BuildPoolRegistration.lean](Examples/BuildPoolRegistration.lean) | Construct pool parameters, owners and relays, optionally attach public BLS material, and assemble with an explicit deposit and fee. |
 | [BuildGovernanceTransaction.lean](Examples/BuildGovernanceTransaction.lean) | Register/delegate stake, attach governance votes, account for an explicit deposit/fee, and inspect purpose indices. |
@@ -569,5 +570,59 @@ lake exe buildProposalTransaction Examples/utxo.cbor.hex \
 
 The example prints an unsigned transaction. Deposits, fees, parameter values and
 anchor commitments are supplied by the caller; no network, eligibility, signing
-or submission check is performed. A full protocol-parameter snapshot, contextual
-body fields and protocol-aware balancing remain required coverage.
+or submission check is performed. Contextual body fields and protocol-aware balancing remain required coverage.
+
+## Protocol snapshots and transaction costs
+
+`ProtocolParameters.create` constructs all 56 native parameter fields from an
+explicit `Config`, then reads them back into an immutable snapshot. The fields
+include the complete sparse-update families above, with native optional values
+preserved. `applyUpdate` changes only fields present in a `ProtocolUpdate`.
+`nativeDefaults` exposes constructor placeholders for tests and examples: it does
+not fetch current parameters or identify a network. The native full snapshot has
+no CBOR codec, so this API does not invent one.
+
+The native full-snapshot setters impose additional bounds on newer fields:
+UInt32 for reference-script sizes/stride, Leios period lengths and endorser sizes,
+Peras candidate age/bootstrap round; UInt16 for Leios committee size and Peras
+boost/committee size. `maxValueSize` must fit nonnegative Int64, with a checked
+proof on every snapshot. Zero stride retains the native constructor's default-tier
+sentinel. Sparse updates can therefore contain a value that full-context
+construction rejects; the error is propagated.
+
+The `Fee` API calls the native fee and size functions:
+
+| API | Result |
+| --- | --- |
+| `coinSize`, `outputSize`, `scriptSize`, `transactionSize` | Native byte sizes; script size excludes the language envelope |
+| `minimumAda` | Fixed-point minimum output lovelace for an explicit per-byte price |
+| `linear` | Constant plus per-byte fee for actual body, witnesses and auxiliary data |
+| `referenceScriptsWithPrice` | Reference-script charge using native 25,600-byte tiers and multiplier 6/5 |
+| `referenceScripts` | Reference-script charge using the parameter snapshot's tier settings |
+| `scripts` | Declared execution-budget price plus reference-script charges, with native default tiers |
+| `minimum` | Native total fee for the actual transaction and full parameter snapshot |
+| `totalExUnits` | Native aggregate of declared redeemer budgets, with overflow protection |
+
+`minimum` and `scripts` require an exact, duplicate-free resolution of the
+transaction's reference inputs. Distinct UTxOs containing the same script each
+contribute bytes. Contextual bodies are rejected until whole-batch resolution is
+implemented. No witness estimates, evaluation or balancing are implied. Recompute
+a fee after changing the transaction: the native fee frame excludes the validity
+flag, while `transactionSize` measures the full native serialization.
+
+Execution charges use native exact rational arithmetic and ceiling of the sum;
+reference charges floor the total tiered price. The adapter rejects overflowing
+redeemer sums before the native unchecked aggregator, and applies a conservative
+maximum-intermediate-product bound before native minimum-ADA multiplication.
+Native fee overflow errors are propagated.
+
+```sh
+lake exe inspectTransactionCosts Examples/transaction.cbor.hex \
+  44 155381 4310 577/10000 721/10000000 15/1
+```
+
+These are illustrative caller-supplied prices, not a claim about current network
+parameters. The fixture reports 90 serialized bytes, a 159297-lovelace minimum fee,
+and an 857690-lovelace output minimum. Optional trailing arguments are public UTxO
+files resolving every reference input. The example only inspects costs; it does
+not sign or submit anything.

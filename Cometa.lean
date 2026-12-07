@@ -22,6 +22,8 @@ import Cometa.Plan
 import Cometa.Transaction
 import Cometa.Output
 import Cometa.UTxO
+import Cometa.Fee
+import Cometa.ProtocolParameters
 import Cometa.Proposal
 import Cometa.Certificate
 

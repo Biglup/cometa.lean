@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -55,11 +55,13 @@ lake env leanchecker Cometa.Pool
 lake env leanchecker Cometa.Mir
 lake env leanchecker Cometa.Protocol
 lake env leanchecker Cometa.Proposal
+lake env leanchecker Cometa.ProtocolParameters
+lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_parameters.h cbits/cometa_fees.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -614,3 +616,24 @@ calling parent decoders. It also rejects duplicate sparse keys, invalid nonce
 discriminators/widths and malformed nested anchors/reward accounts. Neutral nonce
 construction skips the native zero-length buffer write. The tests include every
 truncated prefix and malformed nested endings; run them under Valgrind as above.
+
+## Full parameter and fee adapter audit
+
+`cometa_parameters.h` builds native full parameters from immutable copied fields,
+reads all getters, and drops every native reference before returning. Pointer
+getters acquire references in the pinned implementation; the optional bootstrap
+round pointer is borrowed and copied immediately. The signed max-value-size
+setter is checked before conversion. Native zero-stride defaults are retained by
+leaving that constructor field untouched; nonzero values use the native setter.
+
+`cometa_fees.h` calls all eleven public fee/size functions. Native minimum-ADA
+multiplication and redeemer summation are unchecked, so the adapter bounds those
+operations before calling them. Fees themselves use native exact rational pricing
+and checked overflow. The reference UTxO list retains its objects during native
+calls, including the native implementation's acquire/unref/borrow getter pattern.
+No native handles escape. Generated Lean C declarations were checked for a borrowed
+Component argument and a UInt8 fee-family discriminator returning boxed EIO data.
+
+Kernel checks concern Lean validators and snapshot invariants only. The conformance
+suite and Valgrind check native arithmetic, ownership and error paths separately;
+no correctness axiom for C is introduced.
