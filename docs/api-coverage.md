@@ -55,7 +55,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; automatic builders, contextual indices and batch accounting remain open |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
-| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fee/minimum-ADA/serialized-size primitives and checked execution totals; automatic balancing, witness estimates and state-dependent accounting remain open |
+| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection with proved result validation; automatic balancing, witness estimates and state-dependent accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | Missing |
 
@@ -193,8 +193,9 @@ The native output writer only emits maps; the explicit legacy adapter uses the
 native CBOR writer plus native value serialization for its array representation.
 
 These checks are offline Linux x86_64 checks. There is no network/era activation
-or script-execution claim. The provider/evaluator/selector adapters and their
-proof-oriented contracts below are still required, not implemented by codec tests.
+or script-execution claim. Provider/evaluator adapters remain required. Coin-selector factories and scoped
+custom callback adaptation now implement the selection contract below. Codec tests
+alone are not counted as proof of backend behavior.
 
 ## Extension contracts
 
@@ -568,3 +569,52 @@ archive-consumer workflow. Fixtures are synthetic public inputs; validation is
 offline Linux x86_64. Remaining contextual scope includes native automatic builders,
 purpose/index association, batch balance/deposit/refund accounting, guard execution,
 whole-batch fee/reference resolution, evaluation and era/network acceptance.
+
+
+## Coin-selection implementation evidence
+
+| Native boundary | Public Lean API | Evidence and limits |
+| --- | --- | --- |
+| `cardano_large_first_coin_selector_new/select` | `CoinSelector.largestFirst` | Literal largest-input/change fixture, preselection, exact coverage, additional ADA for token change, native change splitting |
+| `cardano_random_improve_coin_selector_new` | `CoinSelector.randomImprove` | Actual unseeded native factory, ADA and multi-asset conformance |
+| `cardano_random_improve_coin_selector_new_with_seed` | `randomImproveWithSeed` | Seeds including zero and UInt64 maximum; repeatability restarts seed per request |
+| `cardano_random_improve_coin_selector_new_with_options` | `randomImproveWithOptions`, `Strategy.minimal/optimal` | Both native strategies, generated amount/seed matrix, no automatic fallback |
+| `cardano_coin_selector_new` and `cardano_coin_selector_impl_t.select` | `CoinSelector.throughNative` | Actual Lean→C→Lean callback, full native request snapshot, structured error preservation, nested calls, repeated teardown |
+| Pure result relation and native change observations | `CoinSelection.ModelValid/checkModel/checkObservations/Checked`, `CoinSelector.select` | Kernel-checked checker soundness and conservation; pool partition includes resolved-output bytes, unique references, preselection, destination/count constraints; minimum-ADA and value-size checks |
+
+The public pool includes preselected inputs. rc.7 largest-first removes those
+entries itself; random-improve concatenates preselection and available, so the
+adapter excludes preselection from its native available argument. This is request
+adaptation, not an alternative selection algorithm. Remaining results must partition
+the complete public pool with selected results, without replacing output contents.
+
+Requests provide target, complete pool, preselection, payment change address, full
+protocol snapshot, optional output hints and optional input/change count limits.
+The target is authoritative; hints influence native change shape only. Parameter
+zero `maxValueSize` means no size limit. Request validation bounds pool, target and
+hint totals to the native signed coin path and signed token range, preventing
+unchecked native aggregate overflow. A conservative size/count/product bound also
+protects native minimum-ADA multiplication and aggregation; it can reject extreme
+otherwise-representable inputs. These are adapter safety bounds, not ledger limits.
+
+Each call constructs and releases a native selector. The custom context owns one
+Lean closure reference until native destruction and copies all request/result fields.
+There are no escaping pointers, integer handle casts, global callbacks or implicit
+persistent RNG state. Callbacks run synchronously on the calling thread and can
+reenter selection through a distinct context; there is no asynchronous cancellation
+API. Native builder integration will need its own longer-lived callback scope and
+remains open alongside providers, evaluators and balancing.
+
+`Checked` proves the explicitly declared relation about copied observations.
+Conservation is emptiness of the normalized signed difference for every asset;
+minimum-ADA/size proofs concern the recorded native observations. `checkObservations`
+accepts explicit observations for testing, whereas `select` obtains actual native
+measurements. No axiom asserts C correctness, randomness quality or optimality.
+
+`Tests/CoinSelection.lean` exercises every available factory, deterministic seeds,
+preselection conventions, generated cases, multi-asset change/top-up/splitting,
+insufficient funds, overflow guards, adversarial custom results, callback state,
+structured errors and nested teardown. `SelectTransactionInputs` is the sixteenth
+clean-source/archive consumer. All fixtures and validation are offline Linux x86_64.
+Full transaction convergence, witness estimates, contextual accounting, providers,
+evaluators and live-network validation remain required.

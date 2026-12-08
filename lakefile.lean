@@ -78,6 +78,9 @@ input_file feesSource where
 input_file subtransactionSource where
   path := "cbits" / "cometa_subtransaction.h"
 
+input_file selectionSource where
+  path := "cbits" / "cometa_coin_selection.h"
+
 input_file contextSource where
   path := "cbits" / "cometa_context.h"
 
@@ -110,6 +113,7 @@ target bridgeObject pkg : FilePath := do
   let components ← componentSource.fetch
   let fees ← feesSource.fetch
   let subtransaction ← subtransactionSource.fetch
+  let selection ← selectionSource.fetch
   let context ← contextSource.fetch
   let parameters ← parametersSource.fetch
   let proposals ← proposalsSource.fetch
@@ -133,6 +137,8 @@ target bridgeObject pkg : FilePath := do
       addTrace fees.getTrace
       let _ ← subtransaction.await
       addTrace subtransaction.getTrace
+      let _ ← selection.await
+      addTrace selection.getTrace
       let _ ← context.await
       addTrace context.getTrace
       let _ ← parameters.await
@@ -183,7 +189,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.Context, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.CoinSelection, `Tests.Context, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -233,3 +239,6 @@ lean_exe inspectTransactionCosts where
 
 lean_exe buildContextualTransaction where
   root := `Examples.BuildContextualTransaction
+
+lean_exe selectTransactionInputs where
+  root := `Examples.SelectTransactionInputs

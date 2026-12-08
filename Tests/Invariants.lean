@@ -593,3 +593,13 @@ example (value : SubTransaction) (replacement : SubTransactionBody) : SubTransac
 #guard_msgs in
 example (value : SubTransactions) (replacement : List SubTransaction) : SubTransactions :=
   { value with transactions := replacement }
+
+/-- error: Unknown constant `Cometa.CoinSelection.Checked.mk` -/
+#guard_msgs in
+#check CoinSelection.Checked.mk
+
+/-- error: invalid {...} notation, constructor for `CoinSelection.Checked` is marked as private -/
+#guard_msgs in
+example (request : CoinSelection.Request) (value : CoinSelection.Checked request)
+    (result : CoinSelection.Result) : CoinSelection.Checked request :=
+  { value with result := result }
