@@ -45,7 +45,9 @@ bytes rather than CBOR), 13 withdrawal map, 14 metadatum, 15 metadata,
 42 pool thresholds, 43 DRep thresholds, 44 sparse protocol update,
 45 proposed updates, 46 legacy update, 47 constitution, 48 governance action ID,
 49 committee credentials, 50 committee members, 51 governance action,
-52 proposal, 53 proposal collection.
+52 proposal, 53 proposal collection, 54 direct deposits, 55 balance interval,
+56 balance interval map, 57 required guards, 58 subtransaction body,
+59 subtransaction, 60 subtransaction set.
 -/
 @[extern "cometa_lean_component_encode"]
 opaque componentEncode (family : UInt8) (fields : @& Component) : EIO UInt32 ByteArray

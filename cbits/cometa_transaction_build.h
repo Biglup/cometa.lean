@@ -178,6 +178,7 @@ check_body_outputs(lean_object* bytes)
   cardano_error_t             code;
   cardano_cbor_reader_state_t state;
   int64_t                     length;
+  uint32_t                    seen = 0;
   TRY(cardano_cbor_reader_read_start_map(reader, &length));
   for (;;)
   {
@@ -186,6 +187,12 @@ check_body_outputs(lean_object* bytes)
       break;
     uint64_t key;
     TRY(cardano_cbor_reader_read_uint(reader, &key));
+    if (key > 27 || (seen & (UINT32_C(1) << key)) != 0)
+    {
+      code = CARDANO_ERROR_INVALID_ARGUMENT;
+      goto cleanup;
+    }
+    seen |= UINT32_C(1) << key;
     if (key == 1)
     {
       TRY(cardano_cbor_reader_read_start_array(reader, &length));
@@ -198,6 +205,8 @@ check_body_outputs(lean_object* bytes)
       }
       TRY(cardano_cbor_reader_read_end_array(reader));
     }
+    else if (key == 23)
+      TRY(check_sub_transaction_set_reader(reader));
     else if (key == 4)
       TRY(check_certificates_reader(reader));
     else if (key == 6)
@@ -206,7 +215,7 @@ check_body_outputs(lean_object* bytes)
       TRY(check_proposal_procedure_set_reader(reader));
     else if (key == 19)
       TRY(check_voting_reader(reader));
-    else if (key == 5)
+    else if (key == 5 || key == 25 || key == 26 || key == 27)
       TRY(check_withdrawal_keys(reader));
     else if (key == 16)
       TRY(check_encoded_output(reader));
@@ -494,6 +503,61 @@ build_body(lean_object* fields, cardano_transaction_body_t** result)
         cardano_transaction_output_unref(&output);
         output = NULL;
         break;
+      case 24:
+      {
+        cardano_required_guards_map_t* value = NULL;
+        code                                 = parse_required_guards_map(bytes, &value);
+        if (code == CARDANO_SUCCESS)
+          code = cardano_transaction_body_set_required_top_level_guards(body, value);
+        cardano_required_guards_map_unref(&value);
+        if (code != CARDANO_SUCCESS)
+          goto cleanup;
+        break;
+      }
+      case 25:
+      {
+        cardano_direct_deposit_map_t* value = NULL;
+        code                                = parse_direct_deposits(bytes, &value);
+        if (code == CARDANO_SUCCESS)
+          code = cardano_transaction_body_set_direct_deposits(body, value);
+        cardano_direct_deposit_map_unref(&value);
+        if (code != CARDANO_SUCCESS)
+          goto cleanup;
+        break;
+      }
+      case 26:
+      {
+        cardano_account_balance_intervals_map_t* value = NULL;
+        code                                           = parse_account_balance_intervals_map(bytes, &value);
+        if (code == CARDANO_SUCCESS)
+          code = cardano_transaction_body_set_account_balance_intervals(body, value);
+        cardano_account_balance_intervals_map_unref(&value);
+        if (code != CARDANO_SUCCESS)
+          goto cleanup;
+        break;
+      }
+      case 27:
+      {
+        cardano_account_balance_intervals_map_t* value = NULL;
+        code                                           = parse_account_balance_intervals_map(bytes, &value);
+        if (code == CARDANO_SUCCESS)
+          code = cardano_transaction_body_set_starting_account_balance_intervals(body, value);
+        cardano_account_balance_intervals_map_unref(&value);
+        if (code != CARDANO_SUCCESS)
+          goto cleanup;
+        break;
+      }
+      case 23:
+      {
+        cardano_sub_transaction_set_t* value = NULL;
+        code                                 = parse_sub_transaction_set(bytes, &value);
+        if (code == CARDANO_SUCCESS)
+          code = cardano_transaction_body_set_sub_transactions(body, value);
+        cardano_sub_transaction_set_unref(&value);
+        if (code != CARDANO_SUCCESS)
+          goto cleanup;
+        break;
+      }
       default:
         code = CARDANO_ERROR_INVALID_ARGUMENT;
         goto cleanup;
@@ -692,28 +756,63 @@ read_body(cardano_transaction_body_t* body, lean_object** result)
   }
   {
     cardano_sub_transaction_set_t* value = cardano_transaction_body_get_sub_transactions(body);
-    additional                           = additional || value != NULL;
-    cardano_sub_transaction_set_unref(&value);
+    if (value != NULL)
+    {
+      code = serialize_sub_transaction_set(value, &bytes);
+      cardano_sub_transaction_set_unref(&value);
+      if (code != CARDANO_SUCCESS)
+        goto cleanup;
+      children = component_cons(component_leaf(23, 0, bytes), children);
+      bytes    = NULL;
+    }
   }
   {
     cardano_required_guards_map_t* value = cardano_transaction_body_get_required_top_level_guards(body);
-    additional                           = additional || value != NULL;
-    cardano_required_guards_map_unref(&value);
+    if (value != NULL)
+    {
+      code = serialize_required_guards_map(value, &bytes);
+      cardano_required_guards_map_unref(&value);
+      if (code != CARDANO_SUCCESS)
+        goto cleanup;
+      children = component_cons(component_leaf(24, 0, bytes), children);
+      bytes    = NULL;
+    }
   }
   {
     cardano_direct_deposit_map_t* value = cardano_transaction_body_get_direct_deposits(body);
-    additional                          = additional || value != NULL;
-    cardano_direct_deposit_map_unref(&value);
+    if (value != NULL)
+    {
+      code = serialize_direct_deposits(value, &bytes);
+      cardano_direct_deposit_map_unref(&value);
+      if (code != CARDANO_SUCCESS)
+        goto cleanup;
+      children = component_cons(component_leaf(25, 0, bytes), children);
+      bytes    = NULL;
+    }
   }
   {
     cardano_account_balance_intervals_map_t* value = cardano_transaction_body_get_account_balance_intervals(body);
-    additional                                     = additional || value != NULL;
-    cardano_account_balance_intervals_map_unref(&value);
+    if (value != NULL)
+    {
+      code = serialize_account_balance_intervals_map(value, &bytes);
+      cardano_account_balance_intervals_map_unref(&value);
+      if (code != CARDANO_SUCCESS)
+        goto cleanup;
+      children = component_cons(component_leaf(26, 0, bytes), children);
+      bytes    = NULL;
+    }
   }
   {
     cardano_account_balance_intervals_map_t* value = cardano_transaction_body_get_starting_account_balance_intervals(body);
-    additional                                     = additional || value != NULL;
-    cardano_account_balance_intervals_map_unref(&value);
+    if (value != NULL)
+    {
+      code = serialize_account_balance_intervals_map(value, &bytes);
+      cardano_account_balance_intervals_map_unref(&value);
+      if (code != CARDANO_SUCCESS)
+        goto cleanup;
+      children = component_cons(component_leaf(27, 0, bytes), children);
+      bytes    = NULL;
+    }
   }
 
   hash = cardano_transaction_body_get_hash(body);

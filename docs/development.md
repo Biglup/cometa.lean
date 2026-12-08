@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -56,12 +56,16 @@ lake env leanchecker Cometa.Mir
 lake env leanchecker Cometa.Protocol
 lake env leanchecker Cometa.Proposal
 lake env leanchecker Cometa.ProtocolParameters
+lake env leanchecker Cometa.DirectDeposits
+lake env leanchecker Cometa.Context
+lake env leanchecker Cometa.SubTransactionBody
+lake env leanchecker Cometa.SubTransaction
 lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_parameters.h cbits/cometa_fees.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -637,3 +641,32 @@ Component argument and a UInt8 fee-family discriminator returning boxed EIO data
 Kernel checks concern Lean validators and snapshot invariants only. The conformance
 suite and Valgrind check native arithmetic, ownership and error paths separately;
 no correctness axiom for C is introduced.
+
+
+## Contextual native audit
+
+The contextual adapter binds all nineteen subtransaction body keys and top-level
+keys 23–27 against the same rc.7 source pin. `cometa_context.h` owns map codecs;
+`cometa_subtransaction.h` owns body, frame and collection adapters. These reuse
+the internal copied `Component` ABI, so no new extern calling convention is added.
+Both headers are explicit Lake build inputs and CI formatting targets.
+
+Audited native indexed map getters retain keys and optional object values;
+subtransaction body/witness/auxiliary getters and collection lookup likewise return
+owned references. Interval scalar getters and reward-account byte buffers are
+borrowed and copied before parent release. Native constructors/setters retain
+children. Adapter cleanup releases partial results on errors, resetting pointers
+after unref when parents still hold references. Full parent parsing is preceded by
+native nested-reader checks; reward-map raw keys are validated before normalization.
+
+Run `Tests.Context` through the full suite and Valgrind. Its literals and independent
+hash cover the minimal sub-body/frame, all interval forms, optional guard datums,
+deposits, combined nested bodies, commitments, duplicate IDs and malformed input.
+`Tests/Invariants.lean` checks constructor and record-update privacy for all seven
+new wrappers. The public synthetic fee UTxO differs from the existing example only
+in its transaction ID; it is not an assertion that either input exists on a network.
+
+The fifteenth consumer example builds an unsigned contextual deposit batch.
+Acceptance of native codecs does not establish era activation, current balances,
+funding, required-guard satisfaction or complete contextual transaction-building
+parity. Full fee quotation remains explicitly guarded against contextual bodies.

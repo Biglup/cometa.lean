@@ -46,14 +46,14 @@ audit. Reconcile the baseline whenever upstream changes.
 | Primitive values | Addresses/credentials and their construction, networks, hashes, transaction IDs, asset IDs/names, bounded coin/asset quantities, rationals and slots | Address parsing, native key/script reward-account construction, fixed-size hashes, transaction/policy/asset IDs and names; other primitive families remain open |
 | Values and outputs | Multi-asset values, complete outputs, datum hashes/inline datums, reference scripts, exact encodings where required | Signed bundles, output/mint encoding, typed map/legacy output construction, all datum forms and reference scripts; semantic decoding implemented |
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
-| Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native core-body construction and getters for keys 0–9, 11, 13–22; remaining fields listed below |
+| Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native construction and getters for all pinned body keys 0–9, 11, 13–27 |
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding implemented; VM operations remain open |
 | Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; wallet signing and contextual purpose association remain open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
-| Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Missing |
+| Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; automatic builders, contextual indices and batch accounting remain open |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fee/minimum-ADA/serialized-size primitives and checked execution totals; automatic balancing, witness estimates and state-dependent accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
@@ -161,11 +161,9 @@ child reader and always releases its out-pointer before collection/full-transact
 parsing. It is not a replacement codec. Verification uses only public data; no wallet,
 private-key handling, signer completeness or spending-authorization claim is made.
 
-Typed construction is still required for body keys
-23–27
-(contextual/subtransaction/account fields). Native parsing and assembly preserve
-these fields; a partial view is not counted as typed construction coverage.
-`toConfig` rejects bodies containing them rather than silently dropping data.
+Typed construction and native getter inspection now cover body keys 23–27,
+including complete subtransaction bodies and frames. `toConfig` includes these
+fields. Exact original bytes remain available independently of reconstruction.
 
 Required signers and guards share native body field 14. `Config.guards` represents
 both key and script credentials; the native writer chooses bare-key-hash or
@@ -369,8 +367,8 @@ or construction. Empty per-voter
 maps are rejected because native parsing drops them. Empty outer voting maps remain
 supported. Anchors reject embedded NULs before the native parser can truncate URLs.
 
-The remaining ledger work is still required: contextual subtransactions, guards/deposits/balance intervals,
-remaining purpose mappings and explicit frame selection.
+Remaining ledger work includes contextual purpose mappings, batch accounting,
+automatic builders and explicit historical frame selection.
 
 ## Pool and MIR implementation evidence
 
@@ -485,8 +483,8 @@ The empty neutral nonce avoids the pinned buffer writer's zero-capacity realloc
 path. These guards do not replace native production serialization or parsing.
 
 `BuildProposalTransaction` is the thirteenth clean-source/package consumer workflow.
-All tests are offline Linux x86_64 using synthetic public data. Full non-sparse snapshots are implemented below. Contextual body keys 23–27,
-remaining purpose mappings, explicit frames, evaluators and balancing remain required.
+All tests are offline Linux x86_64 using synthetic public data. Full non-sparse snapshots are implemented below. Contextual body construction is implemented below. Remaining purpose mappings,
+explicit historical frames, evaluators and balancing remain required.
 
 ## Full parameter context and fee implementation evidence
 
@@ -527,3 +525,46 @@ vectors. `InspectTransactionCosts` is the fourteenth clean-source/archive consum
 workflow. Validation is offline Linux x86_64. Fee sufficiency for supplied bytes
 and budgets does not establish witness completeness, script validity, current
 protocol context, balance or ledger acceptance.
+
+
+## Contextual transaction implementation evidence
+
+| Native boundary / body key | Public Lean API | Evidence and limits |
+| --- | --- | --- |
+| `cardano_direct_deposit_map_*`, key 25 | `DirectDeposit`, `DirectDeposits.ofList/ofCbor/toCbor/totalLovelace` | Native ordering, unique reward identities, nonempty maps, raw reward-header validation, unbounded pure total |
+| `cardano_account_balance_interval_new/new_exact`, native codecs/getters | `BalanceConstraint`, `AccountBalanceInterval.create/ofCbor/toCbor/accepts` | Exact UInt64 amounts; inclusive-lower/exclusive-upper optional bounds; at least one range bound; pure snapshot predicate, no balance query |
+| `cardano_account_balance_intervals_map_*`, keys 26 and 27 | `AccountBalanceIntervals`; body `accountBalanceIntervals/startingAccountBalanceIntervals` | Unique reward accounts, nonempty maps, independent current/starting requirements |
+| `cardano_required_guards_map_*`, key 24 | `RequiredGuard`, `RequiredGuards`; body `requiredTopLevelGuards` | Key/script credentials, optional null or encoded Plutus datum, native ordering, unique credentials; no execution/authorization inference |
+| All `cardano_sub_transaction_body` setters/getters and codecs | `SubTransactionBody.Config/create/ofCbor/toConfig/toCbor/id` | All nineteen supported keys: 0, 1, 3–5, 7–9, 11, 14–15, 18–22, 24–26; native exact body hash and retained imports |
+| `cardano_sub_transaction_new/from_cbor/to_cbor`, component getters | `SubTransaction.create/ofCbor/toCbor/id/replaceWitnesses` | Three-element frame, complete witnesses, optional auxiliary payload; checked script-data and auxiliary commitments on assembly; exact body/ID and payload preservation |
+| `cardano_sub_transaction_set_*`, key 23 | `SubTransactions.ofList/ofCbor/toCbor`; body `subTransactions` | Nonempty ordered collections, duplicate body-ID rejection even if witnesses differ; `ids_unique` theorem |
+| All five top-level contextual setters/getters | `TransactionBody.Config/create/ofCbor/toConfig` | Combined nested batch reconstruction and unsigned transaction assembly; no contextual field is silently omitted |
+
+Native subtransaction bodies have no fee, legacy update, collateral, nested
+subtransactions or starting-balance map. They reject present-empty certificates,
+withdrawals and mint; callers omit those fields instead. Empty guard sets cannot
+be reconstructed because the native writer omits them. Contextual maps and
+subtransaction collections must be nonempty; absence remains `none`. Empty or
+inverted balance ranges retain native representation but satisfy no amount;
+`accepts` interprets a getter snapshot and does not assert a ledger balance.
+
+Body preflight rejects duplicate keys before native setters can overwrite them.
+Nested subtransaction bodies, witnesses and auxiliary data are preflighted with
+native readers before parent parsing. Native object getters return owned references;
+all are released in the adapter, and scalar/buffer observations are copied while
+parents remain live. No native handles escape into public Lean values.
+
+Imports retain their exact outer bytes. Extracting nested components uses native
+serialization and may normalize their framing. `create` checks the assembled
+body bytes/ID, witness bytes and auxiliary bytes; imported objects do not implicitly
+validate commitments or signatures. Public maps and collections carry kernel-checked
+uniqueness properties over the copied observations, not axioms about native code.
+
+`Tests/Context.lean` covers literal encodings, an independent BLAKE2b body vector,
+UInt64 and half-open boundaries, null datums, forbidden keys, duplicates, every
+truncated prefix and trailing data, combined bodies, payload commitments and
+repeated ownership. `BuildContextualTransaction` is the fifteenth clean-source and
+archive-consumer workflow. Fixtures are synthetic public inputs; validation is
+offline Linux x86_64. Remaining contextual scope includes native automatic builders,
+purpose/index association, batch balance/deposit/refund accounting, guard execution,
+whole-batch fee/reference resolution, evaluation and era/network acceptance.
