@@ -521,3 +521,12 @@ example (value : Proposal) (replacement : UInt64) : Proposal := { value with dep
 /-- error: invalid {...} notation, constructor for `Proposals` is marked as private -/
 #guard_msgs in
 example (value : Proposals) (replacement : List Proposal) : Proposals := { value with entries := replacement }
+
+/-- error: Unknown constant `Cometa.ProtocolParameters.mk` -/
+#guard_msgs in
+#check ProtocolParameters.mk
+
+/-- error: invalid {...} notation, constructor for `ProtocolParameters` is marked as private -/
+#guard_msgs in
+example (parameters : ProtocolParameters) (view : ProtocolParameters.Config) : ProtocolParameters :=
+  { parameters with view := view }

@@ -1197,6 +1197,10 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 #include "cometa_key_witnesses.h"
 #include "cometa_script_witnesses.h"
 #include "cometa_witness_assembly.h"
+/* Full parameters and fee calls consume the shared codecs above. */
+#include "cometa_parameters.h"
+/* Cost calculations require full native parameter construction. */
+#include "cometa_fees.h"
 
 /* FOREIGN ENTRY POINTS ******************************************************/
 
