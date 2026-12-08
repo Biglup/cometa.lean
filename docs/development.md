@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -60,6 +60,7 @@ lake env leanchecker Cometa.DirectDeposits
 lake env leanchecker Cometa.Context
 lake env leanchecker Cometa.SubTransactionBody
 lake env leanchecker Cometa.SubTransaction
+lake env leanchecker Cometa.Provider
 lake env leanchecker Cometa.Evaluation
 lake env leanchecker Cometa.CoinSelection
 lake env leanchecker Cometa.Fee
@@ -67,7 +68,7 @@ lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -756,3 +757,53 @@ Valgrind covers repeated success/failure teardown. The kernel checks the pure
 seventeenth clean-source/archive consumer runs with explicit synthetic V4 models.
 All validation remains offline Linux x86_64; no live-network or other-platform
 execution is claimed.
+
+
+## Full provider interface audit
+
+`cbits/cometa_provider.h` is an explicit Lake input and binds `cardano_provider_new`,
+name/network-magic getters and all ten core operations. The existing immutable
+rc.7 revision is `a6f659d780f17b60ebafa170af919cca8173df09`. Audited sources include
+`providers/provider.c`, `assets/asset_id.c`, the shared protocol/UTxO codecs and
+the previously audited evaluator callbacks. The installed Linux archive exports
+the generic provider constructor only; the upstream Emscripten integration is not
+a hosted-service factory available in this archive. External factory adoption and
+long-lived builder scopes remain open, with no integer-to-pointer API introduced.
+
+`provider_new` adopts the implementation context. Each operation owns one context
+and one Lean closure until native unref; factory failure frees the unadopted
+context. Asset policy/name getters acquire references and are unreferenced after
+copying. Address/reward/hash/name bytes and network magic are copied before their
+parents are released. Native object outputs, including partial error outputs, are
+released through one cleanup path. Optional NFT/datum success uses a null native
+output; failures are transferred as errors and never guessed to mean absence.
+
+Generated `Cometa/Internal/Provider.c` declares UInt32 plus three borrowed Lean
+objects with no direct world argument. Each generated callback closure has two
+runtime arguments (snapshot and world), including captures for evaluation context;
+the bridge uses `lean_apply_2`. `Error.unsupported` is appended after existing
+constructors, and the generated native-error layout remains tag 1, one String and
+UInt32 at sizeof(void*). The actual callback errors are transferred unchanged
+before native destruction. Reentrant calls allocate independent contexts; no
+asynchronous callback, cancellation hook, global registry or escaping native handle
+is introduced. UTF-8 names are bounded to the native 255-byte field and reject NUL.
+
+The shared pure `UTxOsValid/checkUTxOs` relation checks reference uniqueness and
+address/asset/input association. A stored proof concerns those observations only.
+Partial input resolution exposes missing references in request order. Datum lookup
+checks the native hash of the exact retained encoding; submission checks reported
+body ID after the effect, without retry. Parameters use the existing all-field
+native adapter. Rewards preserve UInt64 bounds. Network magic is explicit metadata,
+not an address-network assertion. Pagination/deadline behavior belongs to the
+backend, and separate calls need not observe an atomic snapshot.
+
+`Tests.Provider` covers every operation directly and through native callbacks,
+UInt64 rewards/timeouts and UInt32 network-magic maxima, Unicode/name boundaries,
+ADA and native assets (including empty, binary and 32-byte names), absence versus
+unsupported/errors, partial/duplicate/extraneous resolution, wrong datum hashes,
+wrong submission IDs, provider-driven native evaluation, reentrancy and repeated
+teardown. Submission and confirmation are local test doubles only. Valgrind runs
+these cases alongside the existing suite. The kernel checks validator soundness and
+constructor/record-update privacy independently. `ResolveTransactionContext` is the
+eighteenth clean-source and archive consumer. Validation remains offline Linux
+x86_64; no live network or other-platform execution is claimed.

@@ -27,6 +27,8 @@ inductive Error where
   | invalidInput (message : String)
   /-- A native operation failed with the original `cardano_error_t` code. -/
   | native (operation : String) (code : UInt32)
+  /-- The selected backend does not implement this named capability. -/
+  | unsupported (operation : String)
   deriving Repr, BEq
 
 -- DEFINITIONS ----------------------------------------------------------------
@@ -35,5 +37,6 @@ instance : ToString Error where
   toString
     | .invalidInput message => message
     | .native operation code => s!"{operation} failed (cardano-c error {code})"
+    | .unsupported operation => s!"Unsupported capability: {operation}"
 
 end Cometa

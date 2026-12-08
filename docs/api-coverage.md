@@ -57,7 +57,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; automatic balancing, witness estimates and state-dependent accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
-| Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | Scoped evaluation-only provider adapter implemented; queries, built-in network backends, submission and confirmation remain open |
+| Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; hosted backends, external factory adoption and long-lived builder integration remain open |
 
 For each row, maintain a per-feature mapping as it is implemented: native symbol
 or schema variant; Lean public constructor/accessor/operation; convenience builder
@@ -193,7 +193,7 @@ The native output writer only emits maps; the explicit legacy adapter uses the
 native CBOR writer plus native value serialization for its array representation.
 
 These checks are offline Linux x86_64 checks. There is no network/era activation
-or script-execution claim. Provider query/submission adapters remain required; evaluator adapters are implemented below. Coin-selector factories and scoped
+or script-execution claim. Provider and evaluator interfaces/adapters are implemented below; hosted-service integration remains open. Coin-selector factories and scoped
 custom callback adaptation now implement the selection contract below. Codec tests
 alone are not counted as proof of backend behavior.
 
@@ -603,7 +603,7 @@ There are no escaping pointers, integer handle casts, global callbacks or implic
 persistent RNG state. Callbacks run synchronously on the calling thread and can
 reenter selection through a distinct context; there is no asynchronous cancellation
 API. Native builder integration will need its own longer-lived callback scope and
-remains open alongside provider queries/submission and balancing.
+remains open alongside hosted-provider integration and balancing.
 
 `Checked` proves the explicitly declared relation about copied observations.
 Conservation is emptiness of the normalized signed difference for every asset;
@@ -617,7 +617,7 @@ insufficient funds, overflow guards, adversarial custom results, callback state,
 structured errors and nested teardown. `SelectTransactionInputs` is the sixteenth
 clean-source/archive consumer. All fixtures and validation are offline Linux x86_64.
 Full transaction convergence, witness estimates, contextual accounting, provider
-queries/submission and live-network validation remain required. Evaluators follow below.
+hosted integrations and live-network validation remain required. Evaluators and the full provider interface follow below.
 
 
 ## Transaction-evaluation implementation evidence
@@ -660,5 +660,53 @@ The seventeenth consumer example evaluates and updates an unsigned synthetic V4
 transaction with explicit uniform models. Tests cover all four languages, upstream
 cost vectors, malformed models, failed scripts, preflight failures, adversarial
 callbacks, structured errors, reentrancy, explicit updates and whole-batch failure.
-Checks remain offline Linux x86_64. Full providers, automatic balancing, wallet
+Checks remain offline Linux x86_64. Hosted-provider integration, automatic balancing, wallet
 signing, contextual accounting and live-network validation remain in scope.
+
+
+## Full provider interface implementation evidence
+
+| Native boundary | Public Lean API | Evidence and limits |
+| --- | --- | --- |
+| `cardano_provider_new`, name/network-magic getters | `Provider.throughNative`, explicit metadata | Real adopted callback context per call; Unicode/buffer bounds, full UInt32 magic; no service contacted during construction |
+| `cardano_provider_get_parameters` | `getParameters` | All-field native protocol snapshot transport, caller/backend freshness |
+| `cardano_provider_get_unspent_outputs` | `getUnspentOutputs` | Unique returned references and exact address; no chain-completeness claim |
+| `cardano_provider_get_rewards_available` | `getRewards` | Zero through UInt64 maximum, explicit reward account |
+| `cardano_provider_get_unspent_outputs_with_asset` | `getUnspentOutputsWithAsset` | Positive asset quantity and destination, ADA/native asset constructors, binary and boundary asset names |
+| `cardano_provider_get_unspent_output_by_nft` | `getUnspentOutputByNft` | Optional absence, native asset only, exactly one unit locally; no global uniqueness claim |
+| `cardano_provider_resolve_unspent_outputs` | `resolveUnspentOutputs`, `resolveAll`, `UTxOResult.missing` | Partial absence distinct from failure; duplicate/extraneous rejection; complete-resolution helper |
+| `cardano_provider_resolve_datum` | `resolveDatum` | Optional exact datum, native observed hash checked against requested hash |
+| `cardano_provider_confirm_transaction` | `confirmTransaction` | Explicit timeout milliseconds, true/false/error distinct; backend owns deadline and confirmation semantics |
+| `cardano_provider_submit_transaction` | `submitTransaction` | Explicit effect only, returned body ID checked, no retries; failures may follow acceptance |
+| `cardano_provider_evaluate_transaction` | `asEvaluator`, optional evaluation callback | Native provider dispatch and existing shared evaluation validators; extra request context captured per call |
+| Pure query validator | `UTxOsValid`, `checkUTxOs`, `UTxOResult` | Kernel-checked soundness and private result construction; proofs concern copied observations |
+
+Each capability is an optional typed closure; unsupported returns
+`Error.unsupported`. Empty successful collections, optional lookup absence and
+backend errors remain distinct. The native adapter maps `none` to successful null
+NFT/datum output, never translating an error code into absence. Direct and adapted
+providers share validators. Raw callbacks are intentionally inspectable and do not
+promise validated observations until the checked method is used.
+
+The installed native core exposes the generic constructor, not a hosted Blockfrost,
+Ogmios or similar factory. The actual C provider instance is created from the
+application's callbacks and torn down per synchronous operation. Callbacks receive
+copied native request objects, may reenter on the originating thread, and retain
+original domain errors. Native serialization can normalize outer transaction/set
+framing; bodies retain their cached native bytes. No external native pointer is
+accepted by the public API. Hosted-service adapters, explicit adoption from external
+factories, longer-lived builder integration and cancellation remain open.
+
+Providers own pagination and deadline behavior. Network magic is a configured
+assertion; queries are not authenticated, atomic or guaranteed fresh by these
+validators. Confirmation is not finality. Submission is never triggered by query,
+construction, validation, evaluation or confirmation; callers must invoke it
+explicitly and resolve uncertain acceptance before retrying failures.
+
+`Tests.Provider` exercises all operations with offline callbacks, errors/absence,
+boundary values, invalid observations, native evaluation composition and repeated
+reentrant teardown. The eighteenth consumer resolves complete whole-batch input
+context through a local snapshot provider. Its fixture reports one input and
+5,000,000 observed lovelace without asserting chain availability or submitting.
+Full balancing, wallet signing, contextual accounting, hosted-provider integration
+and live-network validation remain in scope.
