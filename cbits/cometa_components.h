@@ -1208,6 +1208,8 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 #include "cometa_coin_selection.h"
 /* Evaluation reuses scoped collection snapshots and native transaction codecs. */
 #include "cometa_evaluation.h"
+/* Full provider calls reuse copied protocol/evaluation snapshots. */
+#include "cometa_provider.h"
 
 /* FOREIGN ENTRY POINTS ******************************************************/
 

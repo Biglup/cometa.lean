@@ -613,3 +613,13 @@ example (request : CoinSelection.Request) (value : CoinSelection.Checked request
 example (request : Evaluation.Request) (value : Evaluation.Result request)
     (replacement : Redeemers) : Evaluation.Result request :=
   { value with redeemers := replacement }
+
+/-- error: Unknown constant `Cometa.Provider.UTxOResult.mk` -/
+#guard_msgs in
+#check Provider.UTxOResult.mk
+
+/-- error: invalid {...} notation, constructor for `Provider.UTxOResult` is marked as private -/
+#guard_msgs in
+example (query : Provider.UTxOQuery) (value : Provider.UTxOResult query)
+    (replacement : List UTxO) : Provider.UTxOResult query :=
+  { value with items := replacement }
