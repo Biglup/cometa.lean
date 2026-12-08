@@ -570,7 +570,7 @@ lake exe buildProposalTransaction Examples/utxo.cbor.hex \
 
 The example prints an unsigned transaction. Deposits, fees, parameter values and
 anchor commitments are supplied by the caller; no network, eligibility, signing
-or submission check is performed. Contextual body fields and protocol-aware balancing remain required coverage.
+or submission check is performed. Contextual body construction is available below; protocol-aware balancing remains open.
 
 ## Protocol snapshots and transaction costs
 
@@ -626,3 +626,33 @@ parameters. The fixture reports 90 serialized bytes, a 159297-lovelace minimum f
 and an 857690-lovelace output minimum. Optional trailing arguments are public UTxO
 files resolving every reference input. The example only inspects costs; it does
 not sign or submit anything.
+
+
+## Contextual batches
+
+`SubTransactionBody.Config` exposes every pinned native subtransaction field.
+`SubTransaction.create` assembles witnesses and optional auxiliary data after
+checking their commitments; `SubTransactions.ofList` preserves application order
+and rejects repeated body IDs. Top-level `TransactionBody.Config` now includes
+`subTransactions`, `requiredTopLevelGuards`, `directDeposits`,
+`accountBalanceIntervals`, and `startingAccountBalanceIntervals`.
+
+`DirectDeposits`, `RequiredGuards`, and `AccountBalanceIntervals` construct
+nonempty native maps with unique identities. Required guards carry optional
+Plutus datums. Balance constraints support exact amounts or half-open ranges,
+with independently optional lower and upper bounds; at least one bound is required.
+These are caller-supplied assertions, not fetched balances or executed guards.
+
+```sh
+lake exe buildContextualTransaction Examples/contextual-fee-utxo.cbor.hex \
+  Examples/utxo.cbor.hex \
+  stake_test1uqehkck0lajq8gr28t9uxnuvgcqrc6070x3k9r8048z8y5gssrtvn \
+  1000000 170000 0
+```
+
+The example builds a deposit subtransaction and a separate fee-funded top-level
+transaction, with a required guard and starting-balance constraint. It prints
+unsigned CBOR and both IDs. It checks distinct spending references and nonnegative
+change, but does not establish current balances, fee sufficiency, authorization,
+script validity, contextual-era activation or ledger acceptance. Full native fee
+quotation still rejects contextual batches until whole-batch resolution is bound.

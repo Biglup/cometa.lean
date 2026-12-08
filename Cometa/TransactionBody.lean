@@ -21,10 +21,13 @@ import Cometa.Output
 import Cometa.Withdrawals
 import Cometa.Certificate
 import Cometa.Proposal
+import Cometa.SubTransaction
+import Cometa.Context
+import Cometa.DirectDeposits
 
 /-! Explicit body construction and inspection using native constructors, setters,
-readers and getters. Imported bodies retain all their original bytes, including
-fields whose typed construction is not implemented yet. No balancing is implied.
+readers and getters. Imported bodies retain their original bytes; rebuilding a view may normalize
+encodings. All fields of the pinned native body type are represented. No balancing is implied.
 -/
 
 namespace Cometa
@@ -85,16 +88,31 @@ structure Config where
   /-- Treasury donation in lovelace. -/
   donation : Option Lovelace := none
 
+  /-- Required top-level credentials with optional invocation datums. -/
+  requiredTopLevelGuards : Option RequiredGuards := none
+
+  /-- Explicit deposits into reward accounts, in lovelace. -/
+  directDeposits : Option DirectDeposits := none
+
+  /-- Balance constraints at this transaction within the batch. -/
+  accountBalanceIntervals : Option AccountBalanceIntervals := none
+
+  /-- Balance constraints before the batch starts. -/
+  startingAccountBalanceIntervals : Option AccountBalanceIntervals := none
+
+  /-- Ordered contextual subtransactions with unique body IDs. -/
+  subTransactions : Option SubTransactions := none
+
 end TransactionBody
 
 /-- Native transaction body with exact encoding and a copied view of bound fields. -/
 structure TransactionBody where
   private mk ::
-  /-- Known core fields, read from native getters. This view is not necessarily
-  complete: use `toConfig` before reconstructing an imported body.
+  /-- Fields read from native getters. Use `toConfig` before reconstructing
+  imported bytes, since explicitly empty guards cannot be rebuilt.
   -/
   view : TransactionBody.Config
-  /-- True when native getters expose fields not yet represented by Config. -/
+  /-- Reserved completeness marker; all pinned native body fields are modeled. -/
   hasAdditionalFields : Bool
   private cbor : ByteArray
   private identifier : TransactionId
@@ -137,6 +155,11 @@ private def Config.toNative (config : Config) : EIO Error Internal.Component := 
   fields := addBytes 13 (config.collateral.map InputSet.toCbor) fields
   fields := addBytes 18 (config.referenceInputs.map InputSet.toCbor) fields
   fields := addBytes 16 (config.collateralReturn.map Output.toCbor) fields
+  fields := addBytes 24 (config.requiredTopLevelGuards.map RequiredGuards.toCbor) fields
+  fields := addBytes 25 (config.directDeposits.map DirectDeposits.toCbor) fields
+  fields := addBytes 26 (config.accountBalanceIntervals.map AccountBalanceIntervals.toCbor) fields
+  fields := addBytes 27 (config.startingAccountBalanceIntervals.map AccountBalanceIntervals.toCbor) fields
+  fields := addBytes 23 (config.subTransactions.map SubTransactions.toCbor) fields
   if let some mint := config.mint then
     fields := fields ++ [field 9 (← mint.toMintCbor)]
   if let some guards := config.guards then
@@ -188,6 +211,11 @@ private def readConfig (fee : UInt64) (fields : List Internal.Component) : EIO E
     | 18 => config := { config with referenceInputs := some (← InputSet.ofCbor bytes) }
     | 21 => config := { config with treasuryValue := some (← EIO.ofExcept (Lovelace.ofNat number.toNat)) }
     | 22 => config := { config with donation := some (← EIO.ofExcept (Lovelace.ofNat number.toNat)) }
+    | 24 => config := { config with requiredTopLevelGuards := some (← RequiredGuards.ofCbor bytes) }
+    | 25 => config := { config with directDeposits := some (← DirectDeposits.ofCbor bytes) }
+    | 26 => config := { config with accountBalanceIntervals := some (← AccountBalanceIntervals.ofCbor bytes) }
+    | 27 => config := { config with startingAccountBalanceIntervals := some (← AccountBalanceIntervals.ofCbor bytes) }
+    | 23 => config := { config with subTransactions := some (← SubTransactions.ofCbor bytes) }
     | _ => throw (.invalidInput "Unknown native body snapshot field")
   return config
 

@@ -1189,6 +1189,7 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 /* Protocol update codecs precede transaction body construction. */
 #include "cometa_protocol.h"
 /* Proposals depend on protocol updates and governance anchors. */
+#include "cometa_context.h"
 #include "cometa_proposals.h"
 /* Body construction consumes the protocol codecs. */
 #include "cometa_transaction_build.h"
@@ -1197,6 +1198,8 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 #include "cometa_key_witnesses.h"
 #include "cometa_script_witnesses.h"
 #include "cometa_witness_assembly.h"
+/* Subtransactions consume complete body and witness codecs. */
+#include "cometa_subtransaction.h"
 /* Full parameters and fee calls consume the shared codecs above. */
 #include "cometa_parameters.h"
 /* Cost calculations require full native parameter construction. */
@@ -1213,6 +1216,69 @@ cometa_lean_component_encode(uint8_t family, b_lean_obj_arg fields)
   lean_object*    bytes = NULL;
   switch (family)
   {
+    case 58:
+    {
+      cardano_sub_transaction_body_t* value = NULL;
+      code                                  = build_sub_body(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_sub_body(value, &bytes);
+      cardano_sub_transaction_body_unref(&value);
+      break;
+    }
+    case 59:
+    {
+      cardano_sub_transaction_t* value = NULL;
+      code                             = build_sub_transaction(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_sub_transaction(value, &bytes);
+      cardano_sub_transaction_unref(&value);
+      break;
+    }
+    case 60:
+    {
+      cardano_sub_transaction_set_t* value = NULL;
+      code                                 = build_sub_transaction_set(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_sub_transaction_set(value, &bytes);
+      cardano_sub_transaction_set_unref(&value);
+      break;
+    }
+    case 54:
+    {
+      cardano_direct_deposit_map_t* value = NULL;
+      code                                = build_direct_deposits(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_direct_deposits(value, &bytes);
+      cardano_direct_deposit_map_unref(&value);
+      break;
+    }
+    case 55:
+    {
+      cardano_account_balance_interval_t* value = NULL;
+      code                                      = build_account_balance_interval(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_account_balance_interval(value, &bytes);
+      cardano_account_balance_interval_unref(&value);
+      break;
+    }
+    case 56:
+    {
+      cardano_account_balance_intervals_map_t* value = NULL;
+      code                                           = build_account_balance_intervals_map(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_account_balance_intervals_map(value, &bytes);
+      cardano_account_balance_intervals_map_unref(&value);
+      break;
+    }
+    case 57:
+    {
+      cardano_required_guards_map_t* value = NULL;
+      code                                 = build_required_guards_map(fields, &value);
+      if (code == CARDANO_SUCCESS)
+        code = serialize_required_guards_map(value, &bytes);
+      cardano_required_guards_map_unref(&value);
+      break;
+    }
     case 31:
     {
       cardano_unit_interval_t* value = NULL;
@@ -1720,6 +1786,69 @@ cometa_lean_component_decode(uint8_t family, b_lean_obj_arg bytes)
   lean_object*    fields = NULL;
   switch (family)
   {
+    case 58:
+    {
+      cardano_sub_transaction_body_t* value = NULL;
+      code                                  = parse_sub_body(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_sub_body(value, &fields);
+      cardano_sub_transaction_body_unref(&value);
+      break;
+    }
+    case 59:
+    {
+      cardano_sub_transaction_t* value = NULL;
+      code                             = parse_sub_transaction(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_sub_transaction(value, &fields);
+      cardano_sub_transaction_unref(&value);
+      break;
+    }
+    case 60:
+    {
+      cardano_sub_transaction_set_t* value = NULL;
+      code                                 = parse_sub_transaction_set(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_sub_transaction_set(value, &fields);
+      cardano_sub_transaction_set_unref(&value);
+      break;
+    }
+    case 54:
+    {
+      cardano_direct_deposit_map_t* value = NULL;
+      code                                = parse_direct_deposits(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_direct_deposits(value, &fields);
+      cardano_direct_deposit_map_unref(&value);
+      break;
+    }
+    case 55:
+    {
+      cardano_account_balance_interval_t* value = NULL;
+      code                                      = parse_account_balance_interval(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_account_balance_interval(value, &fields);
+      cardano_account_balance_interval_unref(&value);
+      break;
+    }
+    case 56:
+    {
+      cardano_account_balance_intervals_map_t* value = NULL;
+      code                                           = parse_account_balance_intervals_map(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_account_balance_intervals_map(value, &fields);
+      cardano_account_balance_intervals_map_unref(&value);
+      break;
+    }
+    case 57:
+    {
+      cardano_required_guards_map_t* value = NULL;
+      code                                 = parse_required_guards_map(bytes, &value);
+      if (code == CARDANO_SUCCESS)
+        code = read_required_guards_map(value, &fields);
+      cardano_required_guards_map_unref(&value);
+      break;
+    }
     case 31:
     {
       cardano_unit_interval_t* value = NULL;

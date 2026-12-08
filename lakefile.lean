@@ -75,6 +75,12 @@ input_file scriptWitnessSource where
 input_file feesSource where
   path := "cbits" / "cometa_fees.h"
 
+input_file subtransactionSource where
+  path := "cbits" / "cometa_subtransaction.h"
+
+input_file contextSource where
+  path := "cbits" / "cometa_context.h"
+
 input_file parametersSource where
   path := "cbits" / "cometa_parameters.h"
 
@@ -103,6 +109,8 @@ target bridgeObject pkg : FilePath := do
   let source ← bridgeSource.fetch
   let components ← componentSource.fetch
   let fees ← feesSource.fetch
+  let subtransaction ← subtransactionSource.fetch
+  let context ← contextSource.fetch
   let parameters ← parametersSource.fetch
   let proposals ← proposalsSource.fetch
   let protocol ← protocolSource.fetch
@@ -123,6 +131,10 @@ target bridgeObject pkg : FilePath := do
       addTrace components.getTrace
       let _ ← fees.await
       addTrace fees.getTrace
+      let _ ← subtransaction.await
+      addTrace subtransaction.getTrace
+      let _ ← context.await
+      addTrace context.getTrace
       let _ ← parameters.await
       addTrace parameters.getTrace
       let _ ← proposals.await
@@ -171,7 +183,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.Context, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -218,3 +230,6 @@ lean_exe buildProposalTransaction where
 
 lean_exe inspectTransactionCosts where
   root := `Examples.InspectTransactionCosts
+
+lean_exe buildContextualTransaction where
+  root := `Examples.BuildContextualTransaction

@@ -530,3 +530,66 @@ example (value : Proposals) (replacement : List Proposal) : Proposals := { value
 #guard_msgs in
 example (parameters : ProtocolParameters) (view : ProtocolParameters.Config) : ProtocolParameters :=
   { parameters with view := view }
+
+/-- error: Unknown constant `Cometa.DirectDeposits.mk` -/
+#guard_msgs in
+#check DirectDeposits.mk
+
+/-- error: invalid {...} notation, constructor for `DirectDeposits` is marked as private -/
+#guard_msgs in
+example (value : DirectDeposits) (replacement : List DirectDeposit) : DirectDeposits :=
+  { value with entries := replacement }
+
+/-- error: Unknown constant `Cometa.AccountBalanceInterval.mk` -/
+#guard_msgs in
+#check AccountBalanceInterval.mk
+
+/-- error: invalid {...} notation, constructor for `AccountBalanceInterval` is marked as private -/
+#guard_msgs in
+example (value : AccountBalanceInterval) (replacement : BalanceConstraint) : AccountBalanceInterval :=
+  { value with view := replacement }
+
+/-- error: Unknown constant `Cometa.AccountBalanceIntervals.mk` -/
+#guard_msgs in
+#check AccountBalanceIntervals.mk
+
+/-- error: invalid {...} notation, constructor for `AccountBalanceIntervals` is marked as private -/
+#guard_msgs in
+example (value : AccountBalanceIntervals) (replacement : List AccountBalanceEntry) : AccountBalanceIntervals :=
+  { value with entries := replacement }
+
+/-- error: Unknown constant `Cometa.RequiredGuards.mk` -/
+#guard_msgs in
+#check RequiredGuards.mk
+
+/-- error: invalid {...} notation, constructor for `RequiredGuards` is marked as private -/
+#guard_msgs in
+example (value : RequiredGuards) (replacement : List RequiredGuard) : RequiredGuards :=
+  { value with entries := replacement }
+
+/-- error: Unknown constant `Cometa.SubTransactionBody.mk` -/
+#guard_msgs in
+#check SubTransactionBody.mk
+
+/-- error: invalid {...} notation, constructor for `SubTransactionBody` is marked as private -/
+#guard_msgs in
+example (value : SubTransactionBody) (replacement : SubTransactionBody.Config) : SubTransactionBody :=
+  { value with view := replacement }
+
+/-- error: Unknown constant `Cometa.SubTransaction.mk` -/
+#guard_msgs in
+#check SubTransaction.mk
+
+/-- error: invalid {...} notation, constructor for `SubTransaction` is marked as private -/
+#guard_msgs in
+example (value : SubTransaction) (replacement : SubTransactionBody) : SubTransaction :=
+  { value with body := replacement }
+
+/-- error: Unknown constant `Cometa.SubTransactions.mk` -/
+#guard_msgs in
+#check SubTransactions.mk
+
+/-- error: invalid {...} notation, constructor for `SubTransactions` is marked as private -/
+#guard_msgs in
+example (value : SubTransactions) (replacement : List SubTransaction) : SubTransactions :=
+  { value with transactions := replacement }

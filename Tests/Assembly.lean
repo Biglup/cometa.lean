@@ -119,10 +119,10 @@ private def testBodyIdentity : IO Unit := do
 
   let extraBytes ← hex "a40080018002001819a1581de00000000000000000000000000000000000000000000000000000000001"
   let extra ← native (TransactionBody.ofCbor extraBytes)
-  check (extra.hasAdditionalFields && extra.toCbor == extraBytes) "unmodeled body fields preserved"
-  reject (EIO.ofExcept extra.toConfig) "lossy reconstruction configuration"
+  check (!extra.hasAdditionalFields && extra.toCbor == extraBytes) "contextual body fields preserved"
+  let _ ← require extra.toConfig
   check ((← native (Transaction.ofBody extra)).toHex == "84a40080018002001819a1581de00000000000000000000000000000000000000000000000000000000001a0f5f6")
-    "assembly retains unmodeled fields"
+    "assembly retains contextual fields"
 
   for size in [:body.toCbor.size] do
     reject (TransactionBody.ofCbor (body.toCbor.extract 0 size)) s!"body prefix {size}"

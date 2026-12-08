@@ -43,7 +43,9 @@ private def utxos (values : List UTxO) : Except Error Internal.Component := do
 
 private def references (transaction : Transaction) (values : List UTxO) : EIO Error Internal.Component := do
   let body ← transaction.body
-  if body.hasAdditionalFields then
+  if body.hasAdditionalFields || body.view.subTransactions.isSome || body.view.requiredTopLevelGuards.isSome ||
+      body.view.directDeposits.isSome || body.view.accountBalanceIntervals.isSome ||
+      body.view.startingAccountBalanceIntervals.isSome then
     throw (.invalidInput "Contextual transaction fee resolution is not yet supported")
   let required := body.view.referenceInputs.map InputSet.references |>.getD []
   let supplied := values.map UTxO.reference

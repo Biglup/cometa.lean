@@ -22,6 +22,10 @@ import Cometa.Plan
 import Cometa.Transaction
 import Cometa.Output
 import Cometa.UTxO
+import Cometa.SubTransactionBody
+import Cometa.SubTransaction
+import Cometa.Context
+import Cometa.DirectDeposits
 import Cometa.Fee
 import Cometa.ProtocolParameters
 import Cometa.Proposal
