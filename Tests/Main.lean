@@ -22,6 +22,7 @@ import Tests.Decoding
 import Tests.Assembly
 import Tests.Withdrawals
 import Tests.Auxiliary
+import Tests.CoinSelection
 import Tests.Context
 import Tests.Fees
 import Tests.Proposals
@@ -126,6 +127,7 @@ def main : IO Unit := do
   Tests.Auxiliary.run
   Tests.KeyWitnesses.run
   Tests.ScriptWitnesses.run
+  Tests.CoinSelection.run
   Tests.Context.run
   Tests.Fees.run
   Tests.Proposals.run

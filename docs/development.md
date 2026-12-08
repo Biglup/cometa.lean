@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -60,12 +60,13 @@ lake env leanchecker Cometa.DirectDeposits
 lake env leanchecker Cometa.Context
 lake env leanchecker Cometa.SubTransactionBody
 lake env leanchecker Cometa.SubTransaction
+lake env leanchecker Cometa.CoinSelection
 lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -670,3 +671,37 @@ The fifteenth consumer example builds an unsigned contextual deposit batch.
 Acceptance of native codecs does not establish era activation, current balances,
 funding, required-guard satisfaction or complete contextual transaction-building
 parity. Full fee quotation remains explicitly guarded against contextual bodies.
+
+
+## Coin-selector native and callback audit
+
+`cbits/cometa_coin_selection.h` binds all four rc.7 selector factories plus
+`cardano_coin_selector_new/select`. Native selector construction adopts the custom
+`impl.context` reference without incrementing it. The adapter therefore initializes
+one context reference, retains one Lean closure, and lets native destruction release
+both; factory failure releases the unadopted context. No context escapes a synchronous
+call. Each nested callback uses a distinct context. Native collection getters retain
+objects; serialized buffers and all 56 protocol fields are copied before cleanup.
+Partial native output lists are released on both native and callback errors.
+
+Generated `Cometa/Internal/CoinSelection.c` declares the extern as UInt8, UInt64,
+UInt8 and two borrowed Lean objects, with no world argument. Generated
+`CoinSelector.throughNative` stores a boxed closure with two captured arguments and
+two runtime arguments: the request snapshot and world token. The C callback uses
+`lean_apply_2` with `lean_io_mk_world()`, not the direct-call convention. Structured
+native errors follow the generated Error.native layout: tag 1, one String object
+and UInt32 at sizeof(void*). Callback EIO errors are transferred unchanged.
+
+Native largest-first uses signed aggregate quantities; random-improve doubles its
+optimal target and accumulates quantities/minimum ADA without uniform overflow
+checks. The public request preflight limits target/pool/hint sums to Int64, checks
+unique references and matching preselection, and bounds minimum-ADA arithmetic by
+an overestimate of change size and count. The remaining arithmetic stays in the
+native algorithms. Pure result validation uses arbitrary-precision signed values.
+
+Valgrind covers all factories, insufficient-fund failures, unsplittable changes,
+stateful custom callbacks, returned errors, nested reentrancy and repeated teardown.
+The kernel checks `checkModel_sound`, `checked_conserves`, and the checked result's
+stored validity proofs. Privacy tests reject construction and record-update bypasses.
+The executable example consumes two public synthetic UTxOs and uses explicit fee,
+seed, change-size limit and price; it makes no network or wallet claim.

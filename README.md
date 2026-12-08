@@ -656,3 +656,71 @@ unsigned CBOR and both IDs. It checks distinct spending references and nonnegati
 change, but does not establish current balances, fee sufficiency, authorization,
 script validity, contextual-era activation or ledger acceptance. Full native fee
 quotation still rejects contextual batches until whole-batch resolution is bound.
+
+
+## Checked coin selection
+
+`CoinSelector` is an injectable effectful interface. Use `selector.select request`
+to validate results from a native or custom backend. `selectRaw` deliberately
+exposes untrusted observations for inspection and testing.
+
+```lean
+let selector := CoinSelector.randomImproveWithOptions 42 .minimal
+let checked ← selector.select {
+  available := walletUtxos
+  preselected := requiredUtxos
+  target := paymentValue + Value.lovelace explicitFee.value
+  changeAddress
+  parameters
+  outputsToCover := some paymentOutputs
+  maxInputs := some 20 }
+let inputs ← InputSet.ofList (checked.result.selected.map UTxO.reference)
+```
+
+Native factories include `largestFirst`, `randomImprove`, `randomImproveWithSeed`,
+and `randomImproveWithOptions` (`minimal` or `optimal`). Each request creates and
+releases a real native instance. Seeded calls restart the supplied seed, so repeatable
+results require identical inputs, ordering, hints and parameters. The unseeded
+factory uses native default seeding. Failures never silently switch strategies.
+
+`available` is the complete pool and includes `preselected` with identical resolved
+outputs. The adapter accounts for the pinned native factories' different pool
+conventions. `outputsToCover` supplies distribution hints; `target` remains the
+sole balance requirement. `maxValueSize = 0` disables the native size limit.
+
+Custom backends are ordinary closures:
+
+```lean
+let custom : CoinSelector := { selectRaw := mySelectionFunction }
+let checked ← custom.select request
+let checkedThroughC ← custom.throughNative.select request
+```
+
+`throughNative` invokes the closure through an actual native selector interface,
+copying the native request to Lean and the result back through native collections.
+Calls are synchronous and reentrant; structured callback errors propagate unchanged.
+No callback or native handle survives a call.
+
+Checked results carry proofs of unique references, complete pool partition,
+preselection retention, exact signed-model conservation, destination and count
+constraints. They also record native minimum-ADA and value-size observations and
+proofs that change satisfies those observations. These proofs do not assert native
+algorithm correctness, optimality, input availability or ledger validity. Native
+aggregate coin is conservatively limited to nonnegative Int64; extreme minimum-ADA
+products are rejected before native unchecked arithmetic.
+
+The sixteenth complete consumer workflow selects inputs and constructs an unsigned
+payment using explicit protocol price, value-size limit, fee and seed:
+
+```sh
+lake exe selectTransactionInputs \
+  addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz \
+  addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz \
+  2000000 170000 4310 5000 42 \
+  Examples/utxo.cbor.hex Examples/contextual-fee-utxo.cbor.hex
+```
+
+Only the two selector-relevant protocol fields are populated in this example;
+other constructor defaults remain placeholders. The example checks payment/change
+minimum ADA and local conservation. It does not estimate witness fees, sign,
+submit, query a provider or establish ledger acceptance.

@@ -1204,6 +1204,8 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 #include "cometa_parameters.h"
 /* Cost calculations require full native parameter construction. */
 #include "cometa_fees.h"
+/* Selection consumes complete protocol and collection snapshots. */
+#include "cometa_coin_selection.h"
 
 /* FOREIGN ENTRY POINTS ******************************************************/
 

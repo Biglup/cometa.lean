@@ -396,4 +396,7 @@ end ProtocolParameters
 
 /-- Internal immutable copied-field transport consumed synchronously by the fee adapter. -/
 def Internal.protocolParametersFields (parameters : ProtocolParameters) : Internal.Component := parameters.fields
+/-- Internal copied getter validation for native callback requests. -/
+def Internal.protocolParametersFromFields (fields : Internal.Component) : EIO Error ProtocolParameters :=
+  ProtocolParameters.fromNative fields
 end Cometa
