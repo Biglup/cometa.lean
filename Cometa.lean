@@ -26,6 +26,7 @@ import Cometa.SubTransactionBody
 import Cometa.SubTransaction
 import Cometa.Context
 import Cometa.DirectDeposits
+import Cometa.Evaluation
 import Cometa.CoinSelection
 import Cometa.Fee
 import Cometa.ProtocolParameters

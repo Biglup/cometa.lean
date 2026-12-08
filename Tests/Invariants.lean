@@ -603,3 +603,13 @@ example (value : SubTransactions) (replacement : List SubTransaction) : SubTrans
 example (request : CoinSelection.Request) (value : CoinSelection.Checked request)
     (result : CoinSelection.Result) : CoinSelection.Checked request :=
   { value with result := result }
+
+/-- error: Unknown constant `Cometa.Evaluation.Result.mk` -/
+#guard_msgs in
+#check Evaluation.Result.mk
+
+/-- error: invalid {...} notation, constructor for `Evaluation.Result` is marked as private -/
+#guard_msgs in
+example (request : Evaluation.Request) (value : Evaluation.Result request)
+    (replacement : Redeemers) : Evaluation.Result request :=
+  { value with redeemers := replacement }

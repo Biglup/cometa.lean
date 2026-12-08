@@ -156,6 +156,31 @@ def identities (witnesses : WitnessSet) : List WitnessIdentity :=
   ((witnesses.redeemers.map (·.redeemers)).getD []).map (fun value =>
     .redeemer value.tag.toUInt64 value.index value.data.toCbor value.exUnits)
 
+/-- Replace only redeemers through native field codecs, retaining other witness
+payload identities. Collection framing may normalize; recompute the script-data
+commitment before assembling a transaction with the returned witness set. -/
+def withRedeemers (witnesses : WitnessSet) (redeemers : Redeemers) : EIO Error WitnessSet := do
+  let .node _ _ _ _ _ fields ←
+    (Internal.componentDecode 25 witnesses.cbor).adapt (.native "WitnessSet.withRedeemers")
+  let fields := fields.flatMap fun field => match field with
+    | .node 5 _ _ _ _ _ => []
+    | .node 9 _ _ _ _ groups => groups.map fun
+      | .node _ tagged _ _ _ scripts => .node 9 tagged ByteArray.empty ByteArray.empty "" scripts
+    | _ => [field]
+  let fields := fields ++ [.node 5 0 redeemers.toCbor ByteArray.empty "" []]
+  let bytes ← (Internal.componentEncode 25 (.node 0 0 ByteArray.empty ByteArray.empty "" fields))
+    |>.adapt (.native "WitnessSet.withRedeemers")
+  let result ← ofCbor bytes
+  let nonRedeemers := fun (values : List WitnessIdentity) => values.filter fun
+    | WitnessIdentity.redeemer .. => false
+    | _ => true
+  unless (nonRedeemers witnesses.identities).Perm (nonRedeemers result.identities) &&
+      (result.redeemers.map fun values => values.redeemers.map fun r =>
+        (r.pointer, r.data.toCbor, r.exUnits)).getD [] ==
+        (redeemers.redeemers.map fun r => (r.pointer, r.data.toCbor, r.exUnits)) do
+    throw (.invalidInput "Native redeemer replacement changed witness payloads")
+  return result
+
 /-- The result contains exactly the union of every observed witness family. -/
 def MergeResult (before additions result : WitnessSet) : Prop :=
   (∀ value ∈ before.identities, value ∈ result.identities) ∧

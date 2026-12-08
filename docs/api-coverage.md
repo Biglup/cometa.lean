@@ -47,7 +47,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Values and outputs | Multi-asset values, complete outputs, datum hashes/inline datums, reference scripts, exact encodings where required | Signed bundles, output/mint encoding, typed map/legacy output construction, all datum forms and reference scripts; semantic decoding implemented |
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
 | Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native construction and getters for all pinned body keys 0–9, 11, 13–27 |
-| Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding implemented; VM operations remain open |
+| Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding and native transaction evaluation implemented; standalone VM operations remain open |
 | Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; wallet signing and contextual purpose association remain open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
@@ -55,9 +55,9 @@ audit. Reconcile the baseline whenever upstream changes.
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; automatic builders, contextual indices and batch accounting remain open |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
-| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection with proved result validation; automatic balancing, witness estimates and state-dependent accounting remain open |
+| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; automatic balancing, witness estimates and state-dependent accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
-| Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | Missing |
+| Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | Scoped evaluation-only provider adapter implemented; queries, built-in network backends, submission and confirmation remain open |
 
 For each row, maintain a per-feature mapping as it is implemented: native symbol
 or schema variant; Lean public constructor/accessor/operation; convenience builder
@@ -193,7 +193,7 @@ The native output writer only emits maps; the explicit legacy adapter uses the
 native CBOR writer plus native value serialization for its array representation.
 
 These checks are offline Linux x86_64 checks. There is no network/era activation
-or script-execution claim. Provider/evaluator adapters remain required. Coin-selector factories and scoped
+or script-execution claim. Provider query/submission adapters remain required; evaluator adapters are implemented below. Coin-selector factories and scoped
 custom callback adaptation now implement the selection contract below. Codec tests
 alone are not counted as proof of backend behavior.
 
@@ -485,7 +485,7 @@ path. These guards do not replace native production serialization or parsing.
 
 `BuildProposalTransaction` is the thirteenth clean-source/package consumer workflow.
 All tests are offline Linux x86_64 using synthetic public data. Full non-sparse snapshots are implemented below. Contextual body construction is implemented below. Remaining purpose mappings,
-explicit historical frames, evaluators and balancing remain required.
+explicit historical frames and balancing remain required; evaluator coverage follows below.
 
 ## Full parameter context and fee implementation evidence
 
@@ -568,7 +568,7 @@ repeated ownership. `BuildContextualTransaction` is the fifteenth clean-source a
 archive-consumer workflow. Fixtures are synthetic public inputs; validation is
 offline Linux x86_64. Remaining contextual scope includes native automatic builders,
 purpose/index association, batch balance/deposit/refund accounting, guard execution,
-whole-batch fee/reference resolution, evaluation and era/network acceptance.
+whole-batch fee/reference resolution and era/network acceptance. Native evaluation is implemented below.
 
 
 ## Coin-selection implementation evidence
@@ -603,7 +603,7 @@ There are no escaping pointers, integer handle casts, global callbacks or implic
 persistent RNG state. Callbacks run synchronously on the calling thread and can
 reenter selection through a distinct context; there is no asynchronous cancellation
 API. Native builder integration will need its own longer-lived callback scope and
-remains open alongside providers, evaluators and balancing.
+remains open alongside provider queries/submission and balancing.
 
 `Checked` proves the explicitly declared relation about copied observations.
 Conservation is emptiness of the normalized signed difference for every asset;
@@ -616,5 +616,49 @@ preselection conventions, generated cases, multi-asset change/top-up/splitting,
 insufficient funds, overflow guards, adversarial custom results, callback state,
 structured errors and nested teardown. `SelectTransactionInputs` is the sixteenth
 clean-source/archive consumer. All fixtures and validation are offline Linux x86_64.
-Full transaction convergence, witness estimates, contextual accounting, providers,
-evaluators and live-network validation remain required.
+Full transaction convergence, witness estimates, contextual accounting, provider
+queries/submission and live-network validation remain required. Evaluators follow below.
+
+
+## Transaction-evaluation implementation evidence
+
+| Native boundary | Public Lean API | Evidence and limits |
+| --- | --- | --- |
+| `cardano_tx_evaluator_new_native` | `TxEvaluator.native`, top-level target | Actual V1–V4 execution, explicit protocol/slot/models/resolution, upstream V4 budget vectors and native failures |
+| `cardano_tx_evaluator_new_native_sub_transaction` | `Evaluation.Target.subTransaction` | Ordered zero-based target, bounds rejection, V4 subcontext, whole-batch execution with selected-level output |
+| `cardano_tx_evaluator_new/evaluate` | `TxEvaluator.throughNative` | Actual scoped Lean→C→Lean callback, copied native request, errors and nested reentrancy |
+| `cardano_tx_evaluator_from_provider` | `TxEvaluator.throughProvider` | Actual evaluation-only provider implementation and retaining adapter; other provider capabilities remain open |
+| Checked backend result | `Evaluation.Valid/checkBudgets/Result`, `TxEvaluator.evaluate` | Kernel-checked validator soundness; exact pointer/data coverage and aggregate Nat memory/CPU caps |
+| Native witness/body reconstruction | `WitnessSet.withRedeemers`, `Evaluation.Result.applyBudgets` | Explicit top/sub budget and script-data hash updates; unsigned guard across all levels, parent commitment check, changed IDs |
+
+Requests require unique complete resolved spending/reference inputs for all levels;
+extra resolved inputs are allowed. Supplied outputs are caller assertions. Slot
+mapping uses explicit POSIX milliseconds, positive slot length and guards every
+validity bound against underflow/overflow. Native execution requires available
+language models unless missing-language built-ins are explicitly enabled. This
+conservative check includes witness and resolved/created reference scripts even
+when unused. Cost-vector semantic validation remains native.
+
+Both native factories evaluate the entire batch under a shared hard limit of
+100 billion CPU steps and 100 million memory units. The result and caller cap
+cover only the selected level. A failing unselected level still fails evaluation.
+No ledger batch-budget compliance is inferred from a selected-level result.
+Custom backends own execution semantics; identity/cap checks are shared. Callback
+snapshots may normalize outer encodings while preserving native cached bodies.
+Other request context is captured per call because the native callback signature
+carries only transaction and UTxOs.
+
+The proof-bearing result binds copied observations to an immutable request. Its
+proof states identity/data preservation and budget bounds; it does not certify
+script success or native correctness. Applying results uses explicit commitment
+language views, rejects any key/bootstrap field in the batch and rebuilds only the
+selected level's budgets/hash plus enclosing body. Collection framing can normalize.
+Fees, balances, script outcomes and signatures must be reconsidered afterwards;
+automatic iterative convergence and native builder integration remain open.
+
+The seventeenth consumer example evaluates and updates an unsigned synthetic V4
+transaction with explicit uniform models. Tests cover all four languages, upstream
+cost vectors, malformed models, failed scripts, preflight failures, adversarial
+callbacks, structured errors, reentrancy, explicit updates and whole-batch failure.
+Checks remain offline Linux x86_64. Full providers, automatic balancing, wallet
+signing, contextual accounting and live-network validation remain in scope.

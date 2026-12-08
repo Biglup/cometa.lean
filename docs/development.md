@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -60,13 +60,14 @@ lake env leanchecker Cometa.DirectDeposits
 lake env leanchecker Cometa.Context
 lake env leanchecker Cometa.SubTransactionBody
 lake env leanchecker Cometa.SubTransaction
+lake env leanchecker Cometa.Evaluation
 lake env leanchecker Cometa.CoinSelection
 lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -705,3 +706,53 @@ The kernel checks `checkModel_sound`, `checked_conserves`, and the checked resul
 stored validity proofs. Privacy tests reject construction and record-update bypasses.
 The executable example consumes two public synthetic UTxOs and uses explicit fee,
 seed, change-size limit and price; it makes no network or wallet claim.
+
+
+## Evaluator native and callback audit
+
+`cbits/cometa_evaluation.h` is a tracked Lake input. It binds both native evaluator
+factories, the custom evaluator constructor, and the provider adapter. The latter
+uses a real evaluation-only `cardano_provider_impl_t`; it does not supply queries or
+submission. The audited rc.7 sources are `transaction_builder/evaluation/
+{native_tx_evaluator,tx_evaluator,provider_tx_evaluator}.c`, `providers/provider.c`
+and `uplc/tx/script_context.c` at the existing immutable native revision.
+
+Evaluator and provider constructors adopt implementation context references.
+`from_provider` acquires a provider reference and drops it on factory failure.
+The call owns the evaluator/provider until callback completion, then releases both;
+contexts retain one Lean closure and release it at native teardown. Callback errors
+are transferred unchanged before teardown. Native writer buffers, transaction/UTxO
+snapshots and returned redeemers are copied, with partial outputs released on errors.
+
+Generated `Cometa/Internal/Evaluation.c` declares UInt8 and two borrowed object
+arguments, with no direct world argument. Generated `TxEvaluator.through` uses a
+boxed closure of arity four with two captures, hence the bridge supplies snapshot
+and world via `lean_apply_2`. The generated Error.native layout remains tag 1,
+one object and UInt32 at sizeof(void*). Each nested call has a separate context;
+no asynchronous callback, global registry or escaping handle is introduced.
+
+The native evaluator executes all levels before returning one level's budgets.
+It shares a hard 100-billion CPU / 100-million memory budget across the batch.
+Absent language models fall back to native built-ins; the public native backend
+requires explicit opt-in, otherwise conservatively checking all available Plutus
+languages. The caller's aggregate cap checks only the returned level. Slot-to-time
+multiplication/addition is unchecked in C; Lean bounds every top/sub validity slot
+with natural arithmetic before execution. Input resolution covers every level's
+spending/reference inputs; output authenticity remains the caller's responsibility.
+
+`WitnessSet.withRedeemers` translates decoded script-language groups into the
+native constructor's flat per-language field lists. It retains non-redeemer
+identities and checks returned redeemer payloads. Native field codecs perform all
+serialization. Applying budgets rejects signatures anywhere and verifies selected
+and enclosing commitments with explicit language views. It can change IDs and
+requires subsequent fee/balance/outcome/signature reconsideration.
+
+`Tests.Evaluation` executes V1–V4, checks upstream V4 default/uniform-cost vectors,
+failures, missing models, caps, slot overflow, input resolution, callback errors and
+reentrancy, top/sub budget updates and whole-batch failure propagation. Program
+literals come from pinned native AST constructors; see that test module's provenance.
+Valgrind covers repeated success/failure teardown. The kernel checks the pure
+`checkBudgets_sound` theorem and constructor/privacy guards separately. The
+seventeenth clean-source/archive consumer runs with explicit synthetic V4 models.
+All validation remains offline Linux x86_64; no live-network or other-platform
+execution is claimed.
