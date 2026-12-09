@@ -919,3 +919,41 @@ and recomputes the commitment with supplied cost models. Use your validator's ow
 payload schema in an application. Preparation does not establish script success,
 fee/balance convergence, or ledger acceptance. Automatic balancing, subtransaction
 builder integration and automatic non-spending purpose reassociation remain open.
+
+## Balance an unsigned payment or non-Plutus batch
+
+`Balancing.balance` calls the native pool-state-aware fee/change loop. Supply an
+immutable draft, unique resolved UTxOs, a change address and full protocol parameters.
+Original spending inputs are mandatory preselection; original outputs keep their
+order and bytes. The native loop adds inputs, appends multi-asset change and adjusts
+the fee, retaining the draft's fee as a lower bound. It accounts for withdrawals,
+deposits/refunds, mint/burn, donations, direct deposits and whole-batch imbalances,
+including repeated pool deposits. Top-level references and subtransaction inputs
+are reserved from top-level selection.
+
+The selector is replaceable: pass any `CoinSelector`, including largest-first,
+seeded random-improve or a custom implementation. Every iteration runs the shared
+selection validators. Seeded factories restart their seed for each call. Failures
+propagate without algorithm fallback. Iteration and byte envelopes bound the loop
+and native fee arithmetic. Results carry checked intent, selection, output, cost,
+size and conservation observations; original drafts never mutate on failure.
+
+```sh
+lake exe balancePayment RECIPIENT_ADDRESS CHANGE_ADDRESS 2000000 \
+  44 155381 4310 5000 16384 0 Examples/utxo.cbor.hex
+```
+
+The example takes explicit fee coefficient/constant, ADA per byte, maximum value
+and transaction sizes, and extra signature count. It prints unsigned balanced bytes.
+The API supports pool-state owner exemptions for witness fee estimation. Supply
+`foreignSignatures` for additional keys, including native-script alternatives the
+native collector cannot determine. This estimate is not a completeness proof.
+
+This balancing workflow requires absent redeemer, key/bootstrap witness and
+collateral fields at every applicable level, and excludes reference scripts and
+Byron input/change addresses. Plutus evaluation/collateral/deferred hooks and
+reference-script/Byron pricing remain separate integration work. Selectors require
+nonnegative funding targets, so excess implicit/minted value can be rejected.
+Conservative arithmetic bounds may reject extreme representable requests. Protocol
+and UTxO freshness, era rules, native-script satisfaction and final witness sizing
+remain the application's responsibility; no signing or submission occurs.

@@ -28,6 +28,7 @@ import Cometa.Context
 import Cometa.DirectDeposits
 import Cometa.TransactionIndex
 import Cometa.RedeemerPreparation
+import Cometa.Balancing
 import Cometa.Accounting
 import Cometa.Signers
 import Cometa.Provider

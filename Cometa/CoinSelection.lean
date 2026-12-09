@@ -273,4 +273,21 @@ def throughNative (selector : CoinSelector) : CoinSelector := ⟨fun request => 
   readResult fields⟩
 
 end CoinSelector
+
+namespace Internal
+
+/-- Internal balancer callback: preserve shared selector checks, cap native change
+encoding before fee arithmetic, and forbid callback-added datum/reference scripts.
+The limits request supplies explicit count limits; all other fields come from C. -/
+def balancingSelection (selector : CoinSelector) (limits : CoinSelection.Request)
+    (maximumChangeBytes : Nat) (fields : Component) : EIO Error Component := do
+  let request ← CoinSelection.readRequest limits fields
+  let checked ← selector.select request
+  let change := checked.result.change
+  unless (change.map fun output => output.toCbor.size).sum ≤ maximumChangeBytes &&
+      change.all (fun output => output.referenceScript.isNone && match output.datum with | .none => true | _ => false) do
+    throw (.invalidInput "Balancing change exceeds byte envelope or contains datum/reference script")
+  return CoinSelection.Result.toNative checked.result
+
+end Internal
 end Cometa
