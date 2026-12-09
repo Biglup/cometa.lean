@@ -884,3 +884,38 @@ This exemption does not waive pool deposits. These functions inspect only the
 top level: subtransaction signers, complete native-script alternatives and Byron
 bootstrap witnesses are outside this collector. Its hash count is not a complete
 witness fee estimate. Automatic balancing and wallet signing remain separate work.
+
+## Prepare redeemers from a transaction draft
+
+`TransactionIndex` exposes the native spending-input, reference-input, output,
+mint-policy, withdrawal, certificate, proposal, voter and redeemer-position
+lookups. Each returns `none` for absence and propagates native failures. Positions
+belong to the enclosing draft only and can change after edits. Withdrawal/voter
+indices use ledger order; the redeemer lookup returns its rank among all pointers,
+which is distinct from its purpose index. Output lookup selects the first matching
+address with enough lovelace and rejects coin values outside the native signed range.
+
+`RedeemerPreparation.reindexSpending` uses stable input references and the native
+association map to update spending indices after inputs change. It returns detached
+redeemers with checked payload/budget preservation. Duplicate old indices are
+allowed when the references differ; duplicate references and missing inputs fail.
+
+`RedeemerPreparation.resolve` runs the native deferred list once for any of the
+seven redeemer purposes. Each callback receives the same immutable draft and its
+resolved spending inputs in canonical order. Callbacks must be deterministic
+functions of that snapshot and immutable captures. EIO allows native data creation
+and lookups; it is not permission to rely on mutable state or external effects.
+Returned results carry checked pointer/budget preservation. Failure discards partial
+results and leaves the caller's draft unchanged. New payloads remain detached until
+explicit witness installation and script-data commitment recomputation.
+
+```sh
+lake exe prepareRedeemers Examples/evaluation-transaction.cbor.hex \
+  Examples/evaluation-cost-models.cbor.hex Examples/evaluation-utxo.cbor.hex
+```
+
+This unsigned demonstration installs payloads `[fee, redeemer rank, input count]`
+and recomputes the commitment with supplied cost models. Use your validator's own
+payload schema in an application. Preparation does not establish script success,
+fee/balance convergence, or ledger acceptance. Automatic balancing, subtransaction
+builder integration and automatic non-spending purpose reassociation remain open.

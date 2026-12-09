@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -65,12 +65,14 @@ lake env leanchecker Cometa.Evaluation
 lake env leanchecker Cometa.CoinSelection
 lake env leanchecker Cometa.Accounting
 lake env leanchecker Cometa.Signers
+lake env leanchecker Cometa.TransactionIndex
+lake env leanchecker Cometa.RedeemerPreparation
 lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -842,3 +844,40 @@ success/error teardown. Kernel checks and private-constructor guards cover the
 pure validators separately. The nineteenth clean-source/archive workflow is
 `InspectTransactionBalance`. Validation is offline Linux x86_64; live networks
 and other platforms have not been exercised.
+
+## Draft index and deferred redeemer audit
+
+The rc.7 audit covers `transaction/transaction.c`,
+`transaction_builder/balancing/{input_to_redeemer_map,deferred_redeemer_list}.c`,
+the ledger ordering helpers and redeemer setters. Native lookups borrow children
+through retained transaction ownership; acquired hashes/entries are unreferenced.
+`cbits/cometa_redeemer_preparation.h` is an explicit Lake dependency. It binds all
+nine public draft lookups and the native association-map/deferred-list workflows.
+Output matching compares signed coin, so Lean rejects a minimum or any ordinary
+output coin above INT64_MAX. No parallel production codec or ordering engine is
+introduced. Absence is distinguished from errors at the native error-code boundary.
+
+Generated `Cometa/Internal/RedeemerPreparation.c` confirms UInt8 plus borrowed
+Component (lookup), or UInt8 plus two borrowed objects (preparation), with no direct
+world argument. The exported failure function constructs `Error.native`; it returns
+the standard EIO result. Generated callback closures retain three captures and take
+two remaining arguments (snapshot and world), matched by `lean_apply_2`.
+
+The association map retains both keys and redeemers. The updater mutates the
+retained redeemer; this bridge parses independent entries and serializes them after
+updates. Deferred lists retain redeemers but do not own user contexts. The bridge
+allocates a stable context array, retains closures, destroys the list before freeing
+contexts, transfers original callback errors and releases partial native outputs.
+Detached redeemers prevent partial native mutation from affecting the immutable
+caller draft; every callback sees the same transaction. No callback is asynchronous
+and no native handle escapes. The upstream callback contract forbids external
+side effects and mutable captures; EIO is needed for native data constructors but
+does not itself enforce that purity requirement.
+
+`Tests.RedeemerPreparation` covers canonical/ledger ordering and absent fields,
+UInt64 input indices, signed output guards, shifted/shared original spend pointers,
+all seven deferred purposes, validator rejection, reentrant native calls, callback
+errors after earlier updates, and repeated teardown. Kernel soundness/privacy
+checks are separate from conformance tests. `PrepareRedeemers` is the twentieth
+standalone workflow, tested from clean source and release archives. Checks remain
+offline Linux x86_64; other platforms and live networks have not been exercised.

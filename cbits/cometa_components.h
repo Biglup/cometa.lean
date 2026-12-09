@@ -1212,6 +1212,8 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 #include "cometa_provider.h"
 /* Signed accounting reuses full transaction, protocol and pool codecs. */
 #include "cometa_accounting.h"
+/* Draft lookups and deferred callbacks reuse the scoped snapshot codecs. */
+#include "cometa_redeemer_preparation.h"
 
 /* FOREIGN ENTRY POINTS ******************************************************/
 

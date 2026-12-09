@@ -650,3 +650,23 @@ example (value : Accounting.BatchResult) (replacement : Value) : Accounting.Batc
 #guard_msgs in
 example (value : Signers.KeyHashes) (replacement : List (Hash 28)) : Signers.KeyHashes :=
   { value with hashes := replacement }
+
+/-- error: Unknown constant `Cometa.RedeemerPreparation.Indexed.mk` -/
+#guard_msgs in
+#check RedeemerPreparation.Indexed.mk
+
+/-- error: invalid {...} notation, constructor for `RedeemerPreparation.Indexed` is marked as private -/
+#guard_msgs in
+example (expected : List (UInt64 × Redeemer)) (value : RedeemerPreparation.Indexed expected)
+    (replacement : Redeemers) : RedeemerPreparation.Indexed expected :=
+  { value with redeemers := replacement }
+
+/-- error: Unknown constant `Cometa.RedeemerPreparation.Resolved.mk` -/
+#guard_msgs in
+#check RedeemerPreparation.Resolved.mk
+
+/-- error: invalid {...} notation, constructor for `RedeemerPreparation.Resolved` is marked as private -/
+#guard_msgs in
+example (expected : List Redeemer) (value : RedeemerPreparation.Resolved expected)
+    (replacement : Redeemers) : RedeemerPreparation.Resolved expected :=
+  { value with redeemers := replacement }

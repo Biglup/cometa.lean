@@ -48,12 +48,12 @@ audit. Reconcile the baseline whenever upstream changes.
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
 | Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native construction and getters for all pinned body keys 0–9, 11, 13–27 |
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding and native transaction evaluation implemented; standalone VM operations remain open |
-| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; wallet signing and contextual purpose association remain open |
+| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; native draft lookups, spending reassociation and deferred payload hooks implemented; wallet signing and automatic non-spending reassociation remain open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
-| Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; automatic builders and contextual indices remain open |
+| Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; automatic builders and subtransaction hook integration remain open |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; automatic balancing, complete witness estimates and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
@@ -325,7 +325,7 @@ remaining transaction-building scope. Explicit historical transaction-frame and
 legacy redeemer-output selection remain open; imported encodings remain retained.
 Cryptographic verification does not prove Byron address association, completeness
 or spending authority. Evaluation, protocol budget limits, script-data language
-selection, contextual pointer assignment, wallet signing and full fee/balance logic
+selection, automatic non-spending pointer assignment, wallet signing and full fee/balance logic
 remain separate contextual work. `WitnessSet.merge` deliberately reconstructs sets;
 recompute commitments before signing. Checked replacement rejects any hash change.
 
@@ -708,7 +708,7 @@ boundary values, invalid observations, native evaluation composition and repeate
 reentrant teardown. The eighteenth consumer resolves complete whole-batch input
 context through a local snapshot provider. Its fixture reports one input and
 5,000,000 observed lovelace without asserting chain availability or submitting.
-Full balancing, wallet signing, contextual pointer assignment, hosted-provider integration
+Full balancing, wallet signing, automatic non-spending pointer assignment, hosted-provider integration
 and live-network validation remain in scope.
 
 ## Accounting and signer implementation evidence
@@ -741,4 +741,40 @@ The conformance suite exercises signed/multiasset conservation, batch credits,
 all implicit categories, overflow rejection and pool-state rules. The nineteenth
 single-file workflow builds and runs from clean source and release archives.
 Automatic balancing/change/convergence, full witness planning, wallet signing,
-contextual pointer assignment and hosted backends remain open.
+automatic non-spending pointer assignment and hosted backends remain open.
+
+## Draft indices and deferred redeemer implementation evidence
+
+| Native operation | Lean surface | Contract |
+|---|---|---|
+| `cardano_transaction_find_input_index/find_reference_input_index` | `TransactionIndex.input/referenceInput` | Native canonical input positions; full UInt64 output reference indices |
+| `cardano_transaction_find_output_index` | `TransactionIndex.output` | First matching address/minimum coin; reject all coin amounts above INT64_MAX |
+| `cardano_transaction_find_mint_policy_index/find_withdrawal_index` | `TransactionIndex.mintPolicy/withdrawal` | Canonical policy order and ledger reward-account order |
+| `cardano_transaction_find_certificate_index/find_proposal_index` | `TransactionIndex.certificate/proposal` | First native-serialized-byte match in body order |
+| `cardano_transaction_find_vote_index/find_redeemer_index` | `TransactionIndex.voter/redeemer` | Ledger voter order and tag/index rank, not a purpose index |
+| `cardano_input_to_redeemer_map_new/insert/update_redeemer_index` | `RedeemerPreparation.reindexSpending` | Actual native association map, independent parsed entries, checked new pointers/data/budgets |
+| `cardano_deferred_redeemer_list_new/add/resolve` | `RedeemerPreparation.resolve` | Actual native callbacks, all seven purposes, detached payload results and checked pointer/budget preservation |
+
+All positions and callbacks refer to the enclosing draft, with no implicit recursion
+into subtransactions. Only ELEMENT_NOT_FOUND becomes `none`; other native errors
+propagate. Certificate/proposal matching follows native bytes, not a promised
+semantic equality. Input resolution requires unique complete spending coverage;
+extras are omitted before callbacks, which receive canonical order. The callback
+contract requires determinism and no external effects; Lean's EIO type permits
+native lookups/data construction but cannot prove user callbacks pure.
+
+Callbacks run in registration order, each against the unchanged draft. The native
+list updates detached redeemers, so neither successful preparation nor partial
+failure mutates the caller's transaction. Structured callback errors survive the
+boundary. Synchronous calls support reentrancy; contexts and native references are
+call-scoped. No callback handle escapes. Installation, commitment recomputation,
+new script evaluation and balancing are explicit later steps.
+
+`Reindexed`/`Preserved`, sound validators and private result constructors establish
+relations between copied observations. They do not prove native ledger ordering,
+callback purity or application payload correctness. Tests cover native ledger order,
+absent positions, unsigned/signed bounds, spending index shifts, shared old indices,
+all purpose payloads, wrong observations, repeated partial failure and reentrancy.
+The twentieth clean-source/archive workflow runs unsigned preparation and commitment
+rebuilding. Automatic balancing/convergence, automatic association for non-spending
+purposes, subtransaction builder hooks and live-network validation remain open.
