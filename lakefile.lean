@@ -78,6 +78,9 @@ input_file feesSource where
 input_file subtransactionSource where
   path := "cbits" / "cometa_subtransaction.h"
 
+input_file accountingSource where
+  path := "cbits" / "cometa_accounting.h"
+
 input_file providerSource where
   path := "cbits" / "cometa_provider.h"
 
@@ -119,6 +122,7 @@ target bridgeObject pkg : FilePath := do
   let components ← componentSource.fetch
   let fees ← feesSource.fetch
   let subtransaction ← subtransactionSource.fetch
+  let accounting ← accountingSource.fetch
   let provider ← providerSource.fetch
   let evaluation ← evaluationSource.fetch
   let selection ← selectionSource.fetch
@@ -145,6 +149,8 @@ target bridgeObject pkg : FilePath := do
       addTrace fees.getTrace
       let _ ← subtransaction.await
       addTrace subtransaction.getTrace
+      let _ ← accounting.await
+      addTrace accounting.getTrace
       let _ ← provider.await
       addTrace provider.getTrace
       let _ ← evaluation.await
@@ -201,7 +207,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -260,3 +266,6 @@ lean_exe evaluateTransaction where
 
 lean_exe resolveTransactionContext where
   root := `Examples.ResolveTransactionContext
+
+lean_exe inspectTransactionBalance where
+  root := `Examples.InspectTransactionBalance

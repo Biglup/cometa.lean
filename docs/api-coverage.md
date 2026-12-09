@@ -53,9 +53,9 @@ audit. Reconcile the baseline whenever upstream changes.
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
-| Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; automatic builders, contextual indices and batch accounting remain open |
+| Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; automatic builders and contextual indices remain open |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
-| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; automatic balancing, witness estimates and state-dependent accounting remain open |
+| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; automatic balancing, complete witness estimates and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; hosted backends, external factory adoption and long-lived builder integration remain open |
 
@@ -567,7 +567,7 @@ truncated prefix and trailing data, combined bodies, payload commitments and
 repeated ownership. `BuildContextualTransaction` is the fifteenth clean-source and
 archive-consumer workflow. Fixtures are synthetic public inputs; validation is
 offline Linux x86_64. Remaining contextual scope includes native automatic builders,
-purpose/index association, batch balance/deposit/refund accounting, guard execution,
+purpose/index association, guard execution,
 whole-batch fee/reference resolution and era/network acceptance. Native evaluation is implemented below.
 
 
@@ -708,5 +708,37 @@ boundary values, invalid observations, native evaluation composition and repeate
 reentrant teardown. The eighteenth consumer resolves complete whole-batch input
 context through a local snapshot provider. Its fixture reports one input and
 5,000,000 observed lovelace without asserting chain availability or submitting.
-Full balancing, wallet signing, contextual accounting, hosted-provider integration
+Full balancing, wallet signing, contextual pointer assignment, hosted-provider integration
 and live-network validation remain in scope.
+
+## Accounting and signer implementation evidence
+
+| Native operation | Lean surface | Contract |
+|---|---|---|
+| `cardano_compute_implicit_coin`, `cardano_compute_sub_transaction_implicit_coin` | `Accounting.implicitCoin/subTransactionImplicitCoin` | Native checked UInt64 withdrawal/deposit/refund totals |
+| `cardano_compute_transaction_imbalance`, `cardano_compute_sub_transaction_imbalance` | `Accounting.topLevel/subTransaction` | Signed values checked against explicit copied inputs/outputs, mint and implicit totals |
+| `cardano_compute_transaction_batch_imbalance`, `cardano_is_transaction_balanced` | `Accounting.batch` | All levels plus repeated pool deposit credit; actual native zero predicate checked against snapshot |
+| `cardano_transaction_get_unique_signers` | `Signers.topLevel` | Spending/collateral, explicit keys, withdrawals, certificates and votes; unique Hash28 observations |
+| `cardano_transaction_get_unique_signers_with_pool_state` | `Signers.topLevelWithPoolState` | Latest caller-supplied pool state; protocol-12 owner exemption; duplicate operators rejected |
+| `cardano_pool_params_requires_owner_witnesses` | `Signers.poolRequiresOwnerWitnesses` | Native normalized parameter comparison, explicit earlier-protocol gating |
+
+Accounting requires unique resolution of every selected spending input. Extras
+are allowed; collateral/reference inputs and collateral return are excluded.
+Native pool deposits assume pools are unknown/new, deduplicate within a body and
+across the batch, and exclude retirement refunds. This is not chain-state-aware
+deposit computation. A whole-batch per-asset magnitude preflight prevents unchecked
+native signed arithmetic overflow; extreme cancelling values may be rejected.
+
+`LevelResult` and `BatchResult` prove agreement with the stated observation model,
+not native implicit-coin correctness or chain state. The native signer collector
+is top-level only and omits subtransaction signer plans, full native-script
+alternatives and Byron bootstrap collection. Its size is not a complete witness
+fee estimate. Unknown pools require owners; unchanged normalized parameters and
+BLS-only changes can exempt owners at protocol 12, but independently required
+owners remain present. Pool-state witness exemptions never waive deposits.
+
+The conformance suite exercises signed/multiasset conservation, batch credits,
+all implicit categories, overflow rejection and pool-state rules. The nineteenth
+single-file workflow builds and runs from clean source and release archives.
+Automatic balancing/change/convergence, full witness planning, wallet signing,
+contextual pointer assignment and hosted backends remain open.

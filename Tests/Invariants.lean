@@ -623,3 +623,30 @@ example (request : Evaluation.Request) (value : Evaluation.Result request)
 example (query : Provider.UTxOQuery) (value : Provider.UTxOResult query)
     (replacement : List UTxO) : Provider.UTxOResult query :=
   { value with items := replacement }
+
+/-- error: Unknown constant `Cometa.Accounting.LevelResult.mk` -/
+#guard_msgs in
+#check Accounting.LevelResult.mk
+
+/-- error: invalid {...} notation, constructor for `Accounting.LevelResult` is marked as private -/
+#guard_msgs in
+example (value : Accounting.LevelResult) (replacement : Value) : Accounting.LevelResult :=
+  { value with imbalance := replacement }
+
+/-- error: Unknown constant `Cometa.Accounting.BatchResult.mk` -/
+#guard_msgs in
+#check Accounting.BatchResult.mk
+
+/-- error: invalid {...} notation, constructor for `Accounting.BatchResult` is marked as private -/
+#guard_msgs in
+example (value : Accounting.BatchResult) (replacement : Value) : Accounting.BatchResult :=
+  { value with imbalance := replacement }
+
+/-- error: Unknown constant `Cometa.Signers.KeyHashes.mk` -/
+#guard_msgs in
+#check Signers.KeyHashes.mk
+
+/-- error: invalid {...} notation, constructor for `Signers.KeyHashes` is marked as private -/
+#guard_msgs in
+example (value : Signers.KeyHashes) (replacement : List (Hash 28)) : Signers.KeyHashes :=
+  { value with hashes := replacement }

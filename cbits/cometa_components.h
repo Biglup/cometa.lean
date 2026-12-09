@@ -1210,6 +1210,8 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 #include "cometa_evaluation.h"
 /* Full provider calls reuse copied protocol/evaluation snapshots. */
 #include "cometa_provider.h"
+/* Signed accounting reuses full transaction, protocol and pool codecs. */
+#include "cometa_accounting.h"
 
 /* FOREIGN ENTRY POINTS ******************************************************/
 

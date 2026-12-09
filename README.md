@@ -851,3 +851,36 @@ It uses the real native provider adapter, requires complete resolution and print
 one resolved input / 5,000,000 observed lovelace for the synthetic fixture. It does
 not contact a service or submit a transaction. Replace the resolver callback to
 connect an application backend without changing the workflow's validation.
+
+## Inspect batch accounting and required key hashes
+
+`Accounting.topLevel`, `subTransaction` and `batch` call the native imbalance
+operations. Positive quantities are surplus; negative quantities are deficits.
+The batch result includes each level, the once-per-pool deposit correction, and
+the actual native balance predicate. `implicitCoin` and
+`subTransactionImplicitCoin` expose withdrawals, deposits and refunds separately.
+Resolve every spending input across the batch; collateral and reference inputs
+are excluded from ordinary conservation. Pool registrations assume unknown/new
+pools, and pool retirement refunds are excluded.
+
+```sh
+lake exe inspectTransactionBalance Examples/transaction.cbor.hex \
+  2000000 500000000 Examples/utxo.cbor.hex
+```
+
+Deposit prices and input snapshots are explicit caller inputs. The example reports
+signed lovelace and the number of nonzero asset quantities. A conservative
+per-asset magnitude guard protects the pinned native signed arithmetic; extreme
+cancelling values may be rejected. Result proofs establish agreement with copied
+observations, not correctness of C or chain state. Conservation does not establish
+fee sufficiency, minimum ada, authorization, script success or ledger validity.
+
+`Signers.topLevel` resolves spending and collateral payment keys and collects the
+native top-level required key hashes. `topLevelWithPoolState` accepts the protocol
+major and caller-supplied latest pool parameters (one entry per operator; prefer
+pending registration state). `poolRequiresOwnerWitnesses` exposes the protocol-12
+owner exemption comparison; unknown pools and earlier protocols require owners.
+This exemption does not waive pool deposits. These functions inspect only the
+top level: subtransaction signers, complete native-script alternatives and Byron
+bootstrap witnesses are outside this collector. Its hash count is not a complete
+witness fee estimate. Automatic balancing and wallet signing remain separate work.

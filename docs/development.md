@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -63,12 +63,14 @@ lake env leanchecker Cometa.SubTransaction
 lake env leanchecker Cometa.Provider
 lake env leanchecker Cometa.Evaluation
 lake env leanchecker Cometa.CoinSelection
+lake env leanchecker Cometa.Accounting
+lake env leanchecker Cometa.Signers
 lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -807,3 +809,36 @@ these cases alongside the existing suite. The kernel checks validator soundness 
 constructor/record-update privacy independently. `ResolveTransactionContext` is the
 eighteenth clean-source and archive consumer. Validation remains offline Linux
 x86_64; no live network or other-platform execution is claimed.
+
+## Accounting and signer inspection audit
+
+`cbits/cometa_accounting.h` binds nine native operations for implicit coin,
+individual/batch imbalances, the native balance predicate, unique key hashes,
+pool-state key hashes and pool owner requirements. Audited rc.7 sources are
+`transaction_builder/balancing/{implicit_coin,transaction_balancing}.c`,
+`transaction_builder/balancing/internals/unique_signers.c`, `transaction_body/value.c` and
+`pool_params/pool_params.c` (including their multiasset and collection helpers).
+Generated `Cometa/Internal/Accounting.c` declares UInt8 plus one borrowed object,
+no world argument, and the standard `EIO UInt32` result layout. Parsed transactions,
+subtransactions, parameters, UTxOs, pool arrays, value snapshots and owned hash
+getters are released on every path; returned data is copied into Lean ownership.
+
+Native implicit aggregation checks UInt64 overflow. Native signed value addition
+and subtraction do not check overflow. Before any native imbalance operation,
+Lean bounds each asset's aggregate absolute terms by INT64_MAX across every
+selected level, counting deposits twice to cover the batch credit. This is
+conservative and can reject representable cancelling results. Imbalance coin is
+copied as signed decimal, unlike the unsigned ordinary-output transport. Native
+pool-owner comparison normalizes margins with gcd and compares owners as sets;
+BLS-only differences do not require owners at protocol 12. It does not inspect
+subtransactions or enumerate script alternatives.
+
+`Tests.Accounting` covers surplus/deficit/zero, mint/burn, cross-level funding,
+withdrawals, certificate/proposal deposits, refunds, donations, direct deposits,
+within-body and across-batch pool deduplication, missing/duplicate inputs,
+collateral exclusion, Int64/UInt64 bounds, all collected credential categories,
+protocol gating and owner exemptions, independent owner requirements, and repeated
+success/error teardown. Kernel checks and private-constructor guards cover the
+pure validators separately. The nineteenth clean-source/archive workflow is
+`InspectTransactionBalance`. Validation is offline Linux x86_64; live networks
+and other platforms have not been exercised.

@@ -62,6 +62,7 @@ def verify(source: Path, consumer: Path) -> None:
     shutil.copyfile(source / "Examples/SelectTransactionInputs.lean", consumer / "SelectionMain.lean")
     shutil.copyfile(source / "Examples/EvaluateTransaction.lean", consumer / "EvaluationMain.lean")
     shutil.copyfile(source / "Examples/ResolveTransactionContext.lean", consumer / "ProviderMain.lean")
+    shutil.copyfile(source / "Examples/InspectTransactionBalance.lean", consumer / "AccountingMain.lean")
     (consumer / "lakefile.lean").write_text(
         "import Lake\nopen Lake DSL\npackage consumer\n"
         f"require cometa from {json.dumps(str(source))}\n"
@@ -82,6 +83,7 @@ def verify(source: Path, consumer: Path) -> None:
         "lean_exe resolveTransactionContext where\n  root := `ProviderMain\n"
         "lean_exe evaluateTransaction where\n  root := `EvaluationMain\n"
         "lean_exe selectTransactionInputs where\n  root := `SelectionMain\n"
+        "lean_exe inspectTransactionBalance where\n  root := `AccountingMain\n"
         "lean_exe inspectTransactionCosts where\n  root := `CostsMain\n", encoding="utf-8")
     address = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
     subprocess.run(["lake", "exe", "inspect", address, "2000000"], cwd=consumer, check=True)
@@ -137,6 +139,9 @@ def verify(source: Path, consumer: Path) -> None:
     subprocess.run(["lake", "exe", "resolveTransactionContext", "2",
                     str(source / "Examples/evaluation-transaction.cbor.hex"),
                     str(source / "Examples/evaluation-utxo.cbor.hex")], cwd=consumer, check=True)
+    subprocess.run(["lake", "exe", "inspectTransactionBalance",
+                    str(source / "Examples/transaction.cbor.hex"), "2000000", "500000000",
+                    str(source / "Examples/utxo.cbor.hex")], cwd=consumer, check=True)
     print("Clean-source downstream consumer passed (automatic native setup)")
 
 
