@@ -605,8 +605,8 @@ The `Fee` API calls the native fee and size functions:
 
 `minimum` and `scripts` require an exact, duplicate-free resolution of the
 transaction's reference inputs. Distinct UTxOs containing the same script each
-contribute bytes. Contextual bodies are rejected until whole-batch resolution is
-implemented. No witness estimates, evaluation or balancing are implied. Recompute
+contribute bytes. These legacy top-level helpers reject contextual bodies; use
+`batchQuote` for complete spending/reference resolution across a batch. No witness estimates, evaluation or balancing are implied. Recompute
 a fee after changing the transaction: the native fee frame excludes the validity
 flag, while `transactionSize` measures the full native serialization.
 
@@ -654,8 +654,8 @@ The example builds a deposit subtransaction and a separate fee-funded top-level
 transaction, with a required guard and starting-balance constraint. It prints
 unsigned CBOR and both IDs. It checks distinct spending references and nonnegative
 change, but does not establish current balances, fee sufficiency, authorization,
-script validity, contextual-era activation or ledger acceptance. Full native fee
-quotation still rejects contextual batches until whole-batch resolution is bound.
+script validity, contextual-era activation or ledger acceptance. `Fee.batchQuote` supports full native fee quotation with all spending/reference
+inputs resolved.
 
 
 ## Checked coin selection
@@ -950,10 +950,39 @@ The API supports pool-state owner exemptions for witness fee estimation. Supply
 native collector cannot determine. This estimate is not a completeness proof.
 
 This balancing workflow requires absent redeemer, key/bootstrap witness and
-collateral fields at every applicable level, and excludes reference scripts and
-Byron input/change addresses. Plutus evaluation/collateral/deferred hooks and
-reference-script/Byron pricing remain separate integration work. Selectors require
+collateral fields at every applicable level, and excludes Byron input/change
+addresses. Plutus evaluation/collateral/deferred hooks and Byron pricing remain
+separate integration work. Selectors require
 nonnegative funding targets, so excess implicit/minted value can be rejected.
 Conservative arithmetic bounds may reject extreme representable requests. Protocol
 and UTxO freshness, era rules, native-script satisfaction and final witness sizing
 remain the application's responsibility; no signing or submission occurs.
+
+
+## Whole-batch fees and reference-script balancing
+
+`Fee.batchQuote` accepts a transaction, a unique resolved UTxO pool, and full
+protocol parameters. It requires every spending and reference input at every level,
+allows unused pool entries, deduplicates within each body, and retains multiplicity
+across bodies. Identical scripts on distinct UTxOs each contribute bytes. The result
+exposes linear, execution, reference and total fees, aggregate declared budgets,
+charged script bytes and proof-checked resolution/component observations.
+
+`Balancing.balance` now supports reference scripts on resolved inputs and original
+outputs. It prices every spent or referenced script, including repeated use across
+subtransactions. Creating an output with a script affects linear fees and minimum
+ADA but adds no reference charge by itself. Callback-added change still cannot add
+datums or reference scripts. The conservative price envelope includes all available
+top-level inputs and fixed subtransaction inputs. Both APIs cap pricing at 65,536
+tiers; balancing also rejects unsafe rounded-price fallback intermediates.
+
+```sh
+lake exe inspectBatchCosts Examples/evaluation-transaction.cbor.hex \
+  44 155381 25600 6/5 577/10000 721/10000000 15/1 \
+  Examples/evaluation-utxo.cbor.hex
+```
+
+The 22nd standalone workflow takes explicit fees, stride, multiplier and execution
+prices, and reports the component breakdown. Declared budgets are priced without
+execution. Input authenticity, ledger limits, missing witnesses and acceptance are
+not established by fee inspection. Plutus balancing still requires further integration.

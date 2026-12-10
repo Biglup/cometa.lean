@@ -55,7 +55,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; automatic builders and subtransaction hook integration remain open |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
-| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native non-Plutus fee/change balancing implemented; Plutus/collateral/reference-script balancing, complete witness estimates and chain-state accounting remain open |
+| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native non-Plutus fee/change balancing implemented; Plutus/collateral balancing, complete witness estimates and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; hosted backends, external factory adoption and long-lived builder integration remain open |
 
@@ -797,7 +797,7 @@ UTxO freshness or ledger acceptance. Original top-level inputs are mandatory; al
 spending/reference inputs at every level need unique caller-supplied resolution.
 
 This workflow handles unsigned bodies/batches without redeemers or collateral and
-without reference scripts or Byron input/change addresses. Native-script signature
+without Byron input/change addresses. Reference scripts are supported as described below. Native-script signature
 alternatives require caller-supplied extra witness counts. Pool-state exemptions
 reduce owner estimates at protocol 12 but do not waive deposits. Native selection
 must receive a nonnegative funding target; excess implicit/minted value may be
@@ -808,5 +808,24 @@ The native suite covers fee convergence, all available seeded selector modes,
 custom/reentrant selection, failure cleanup, input/intent/output preservation,
 multi-asset mint/burn, batch funding, pool corrections, unsupported fields and
 arithmetic boundaries. `BalancePayment` is the 21st standalone consumer workflow.
-Plutus evaluation/collateral/deferred integration, reference-script/Byron fee paths,
+Plutus evaluation/collateral/deferred integration, Byron fee paths,
 automatic non-spending reassociation, wallets and hosted backends remain open.
+
+
+## Whole-batch fee and reference-script evidence
+
+| Native operation | Lean API | Evidence and boundaries |
+| --- | --- | --- |
+| `cardano_compute_transaction_fee`, linear/script/reference fee helpers | `Fee.batchQuote` | Native component breakdown, checked equality, complete unique spending/reference resolution at every level |
+| Native per-body priced-input collection | `Fee.ResolutionValid/checkResolution` | Deduplication within a body; multiplicity across bodies; unchanged resolved output snapshots |
+| Whole-batch execution-unit traversal | `BatchQuote.exUnits` | Guarded within-level and across-level UInt64 sums before native unchecked additions |
+| Reference-aware native balancing loop | `Balancing.balance` | Resolved and original-output scripts supported; conservative fallback-intermediate and fee envelopes; final fee includes references |
+
+Pure validator soundness and private result construction are kernel checked.
+Conformance tests separately cover shared and identical scripts, tier boundaries,
+spent-input scripts, created-output preservation, budget overflow and extreme
+pricing. `InspectBatchCosts` is the 22nd clean-source/archive consumer workflow.
+Reference pricing is capped at 65536 tiers. These APIs do not establish ledger
+reference-size/execution limits, actual script use, input freshness or witness
+completeness. Plutus evaluation/collateral/deferred balancing and Byron fee estimates
+remain open. Validation is offline Linux x86_64.

@@ -15,12 +15,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -/
 
+import Cometa.BatchFee
 import Cometa.Accounting
 import Cometa.CoinSelection
 import Cometa.Signers
 import Cometa.Internal.Balancing
 
-/-! Bounded native balancing without Plutus redeemers or reference scripts.
+/-! Bounded native balancing without Plutus redeemers.
 Calls the actual native loop with replaceable checked selection. Every result is
 checked for conservation and preservation of explicit caller intent. This is not
 ledger validation, signing, submission or a proof that witness estimates suffice. -/
@@ -30,7 +31,7 @@ namespace Cometa.Balancing
 
 /-- Explicit offline balancing context; all resolved outputs and pool state are
 caller assertions. This workflow supports unsigned bodies/batches without
-redeemers, collateral fields or reference scripts; Byron input/change addresses
+redeemers or collateral fields; Byron input/change addresses
 are excluded until bootstrap cost bounds are integrated. -/
 structure Request where
   /-- Immutable transaction draft. Its fee is a lower bound for the final fee. -/
@@ -68,7 +69,7 @@ structure Observation where
   outputs : List Output
   /-- Declared fee in lovelace. -/
   fee : Nat
-  /-- Native linear fee plus the modeled native/extra key-witness byte charge. -/
+  /-- Native whole-batch fee plus the modeled native/extra key-witness byte charge. -/
   minimumFee : Nat
   /-- Native serialized transaction byte count. -/
   bytes : Nat
@@ -148,8 +149,6 @@ private def lookup (available : List UTxO) (references : List OutputReference) :
 private def unsigned (witnesses : WitnessSet) : Except Error Unit := do
   unless witnesses.keys.isNone && witnesses.bootstrap.isNone && witnesses.redeemers.isNone do
     throw (.unsupported "Balancing currently requires absent key/bootstrap/redeemer witness fields at every level")
-private def checkOutput (output : Output) : Except Error Unit := do
-  unless output.referenceScript.isNone do throw (.unsupported "Balancing reference-script pricing is not yet supported")
 private def checkShelley (address : Address) : Except Error Unit := do
   unless address.isPayment && address.toBytes[0]?.any (fun b => b.toNat / 16 < 8) do
     throw (.unsupported "Balancing requires Shelley input/change addresses; Byron witness pricing is not yet supported")
@@ -177,7 +176,6 @@ def checkRequest (request : Request) : EIO Error Unit := do
     throw (.invalidInput "Duplicate balancing input or pool-state operator")
   for item in request.available do
     let _ ← EIO.ofExcept (checkShelley item.output.address)
-    let _ ← EIO.ofExcept (checkOutput item.output)
   let body ← request.transaction.body
   let _ ← EIO.ofExcept body.toConfig
   let _ ← EIO.ofExcept (unsigned (← request.transaction.witnesses))
@@ -195,7 +193,6 @@ def checkRequest (request : Request) : EIO Error Unit := do
     let _ ← EIO.ofExcept sub.body.toConfig
     outputs := outputs ++ sub.body.view.outputs.toList
   for output in outputs do
-    let _ ← EIO.ofExcept (checkOutput output)
     let minimum ← Fee.minimumAda output request.parameters.view.adaPerUtxoByte
     unless (output.value.val.quantity .ada).toNat ≥ minimum.value do
       throw (.invalidInput "Requested output is below minimum ADA; balancing does not alter requested outputs")
@@ -203,10 +200,11 @@ def checkRequest (request : Request) : EIO Error Unit := do
     unless request.parameters.view.maxValueSize == 0 || valueBytes.size ≤ request.parameters.view.maxValueSize.toNat do
       throw (.invalidInput "Requested output exceeds the maximum value size")
   -- Bound serializations and discovered/foreign witness fees well inside Int64.
-  -- With no redeemers/reference scripts, native fee arithmetic is linear only.
+  -- Add a conservative bound for every possible priced reference script.
+  let referenceBound ← Fee.balancingReferenceBound request.transaction request.available request.parameters
   let byteBound := 4 * request.maximumBytes + 4096
   let witnessBound := 3 * request.maximumBytes + request.foreignSignatures.toNat
-  let feeBound := (byteBound + 101 * witnessBound + 16) * request.parameters.view.minFeeA.toNat + request.parameters.view.minFeeB.toNat
+  let feeBound := (byteBound + 101 * witnessBound + 16) * request.parameters.view.minFeeA.toNat + request.parameters.view.minFeeB.toNat + referenceBound
   if feeBound > 144115188075855871 ||
       (byteBound + 1024) * request.parameters.view.adaPerUtxoByte.toNat > 144115188075855871 then
     throw (.invalidInput "Balancing fee/minimum-ADA arithmetic exceeds conservative envelope")
@@ -236,7 +234,7 @@ private def observe (request : Request) (tx : Transaction) (balanced : Bool) : E
   let witnessBytes := if count == 0 then 0 else 101 * count + 4 + header
   let bytes := (← Fee.transactionSize tx).toNat
   return ⟨← intent tx, body.view.inputs.references, outputs, body.view.fee.value,
-    (← Fee.linear tx request.parameters.view.minFeeB request.parameters.view.minFeeA).value +
+    (← Fee.batchQuote tx request.available request.parameters).total.value +
       witnessBytes * request.parameters.view.minFeeA.toNat,
     bytes, bytes + witnessBytes, costs, balanced⟩
 private def node (bytes : ByteArray := ByteArray.empty) (children : List Internal.Component := []) : Internal.Component :=
@@ -250,7 +248,7 @@ outputs are immutable; change is appended. Every native iteration is bounded and
 all results pass conservation/intent/cost checks. Selection errors propagate
 unchanged, without retrying another algorithm. The original transaction is never
 mutated, even on failure. This is a non-Plutus workflow: no evaluator, deferred
-payloads, reference scripts or Byron cost estimation is silently omitted. Native
+payloads or Byron cost estimation is silently omitted. Native
 script witness completeness remains caller-owned via `foreignSignatures`.
 Seeded selectors restart their seed on each invocation, including fee iterations. -/
 def balance (request : Request) (selector : CoinSelector := CoinSelector.largestFirst) : EIO Error (Result request) := do

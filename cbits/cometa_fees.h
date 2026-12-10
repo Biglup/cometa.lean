@@ -22,9 +22,8 @@
 /* The pinned aggregate-redeemer helper uses unchecked uint64 addition. Check
  * every sum before invoking it. No fee is computed by this preflight. */
 static cardano_error_t
-check_fee_redeemers(cardano_redeemer_list_t* redeemers)
+add_fee_redeemers(cardano_redeemer_list_t* redeemers, uint64_t* memory, uint64_t* steps)
 {
-  uint64_t            memory = 0, steps = 0;
   cardano_redeemer_t* redeemer = NULL;
   cardano_ex_units_t* units    = NULL;
   cardano_error_t     code     = CARDANO_SUCCESS;
@@ -38,13 +37,13 @@ check_fee_redeemers(cardano_redeemer_list_t* redeemers)
       goto cleanup;
     }
     uint64_t m = cardano_ex_units_get_memory(units), s = cardano_ex_units_get_cpu_steps(units);
-    if (m > UINT64_MAX - memory || s > UINT64_MAX - steps)
+    if (m > UINT64_MAX - *memory || s > UINT64_MAX - *steps)
     {
       code = CARDANO_ERROR_INTEGER_OVERFLOW;
       goto cleanup;
     }
-    memory += m;
-    steps  += s;
+    *memory += m;
+    *steps  += s;
     cardano_ex_units_unref(&units);
     units = NULL;
     cardano_redeemer_unref(&redeemer);
@@ -53,6 +52,53 @@ check_fee_redeemers(cardano_redeemer_list_t* redeemers)
 cleanup:
   cardano_ex_units_unref(&units);
   cardano_redeemer_unref(&redeemer);
+  return code;
+}
+
+static cardano_error_t
+check_fee_redeemers(cardano_redeemer_list_t* redeemers)
+{
+  uint64_t memory = 0, steps = 0;
+  return add_fee_redeemers(redeemers, &memory, &steps);
+}
+
+/* Guard both within-level and across-batch sums before rc.7's unchecked helper.
+ * Every getter acquires a reference; retain each parent until its child is freed. */
+static cardano_error_t
+check_fee_batch(cardano_transaction_t* tx, uint64_t* memory, uint64_t* steps)
+{
+  cardano_transaction_body_t*    body      = cardano_transaction_get_body(tx);
+  cardano_sub_transaction_set_t* subs      = cardano_transaction_body_get_sub_transactions(body);
+  cardano_witness_set_t*         witnesses = cardano_transaction_get_witness_set(tx);
+  cardano_redeemer_list_t*       redeemers = cardano_witness_set_get_redeemers(witnesses);
+  cardano_sub_transaction_t*     sub       = NULL;
+  cardano_error_t                code;
+  *memory = 0;
+  *steps  = 0;
+  TRY(add_fee_redeemers(redeemers, memory, steps));
+  cardano_redeemer_list_unref(&redeemers);
+  redeemers = NULL;
+  cardano_witness_set_unref(&witnesses);
+  witnesses = NULL;
+  for (size_t i = 0; i < cardano_sub_transaction_set_get_length(subs); ++i)
+  {
+    TRY(cardano_sub_transaction_set_get(subs, i, &sub));
+    witnesses = cardano_sub_transaction_get_witness_set(sub);
+    redeemers = cardano_witness_set_get_redeemers(witnesses);
+    TRY(add_fee_redeemers(redeemers, memory, steps));
+    cardano_redeemer_list_unref(&redeemers);
+    redeemers = NULL;
+    cardano_witness_set_unref(&witnesses);
+    witnesses = NULL;
+    cardano_sub_transaction_unref(&sub);
+    sub = NULL;
+  }
+cleanup:
+  cardano_redeemer_list_unref(&redeemers);
+  cardano_witness_set_unref(&witnesses);
+  cardano_sub_transaction_unref(&sub);
+  cardano_sub_transaction_set_unref(&subs);
+  cardano_transaction_body_unref(&body);
   return code;
 }
 
@@ -127,6 +173,7 @@ cometa_lean_fee(uint8_t family, b_lean_obj_arg fields)
   cardano_transaction_output_t*  output      = NULL;
   cardano_script_t*              script      = NULL;
   cardano_utxo_list_t*           utxos       = NULL;
+  cardano_utxo_list_t*           empty       = NULL;
   cardano_protocol_parameters_t* parameters  = NULL;
   cardano_ex_unit_prices_t*      prices      = NULL;
   cardano_unit_interval_t*       rate        = NULL;
@@ -205,6 +252,25 @@ cometa_lean_fee(uint8_t family, b_lean_obj_arg fields)
       TRY(cardano_get_total_ex_units_in_redeemers(redeemers, &units));
       TRY(read_ex_units(units, &result));
       break;
+    case 11:
+    {
+      uint64_t memory = 0, steps = 0, linear = 0, execution = 0, reference = 0;
+      TRY(ledger_children(fields, 2, nodes));
+      TRY(parse_witness_transaction(FIELD_BYTES(fields), &transaction));
+      TRY(check_fee_batch(transaction, &memory, &steps));
+      /* Repetition across levels is intentional; Lean checks per-level membership. */
+      TRY(build_fee_utxos(nodes[0], &utxos));
+      TRY(build_protocol_parameters(nodes[1], &parameters));
+      TRY(cardano_utxo_list_new(&empty));
+      prices = cardano_protocol_parameters_get_execution_costs(parameters);
+      rate   = cardano_protocol_parameters_get_ref_script_cost_per_byte(parameters);
+      TRY(cardano_compute_min_fee_without_scripts(transaction, cardano_protocol_parameters_get_min_fee_b(parameters), cardano_protocol_parameters_get_min_fee_a(parameters), &linear));
+      TRY(cardano_compute_min_script_fee(transaction, prices, empty, rate, &execution));
+      TRY(cardano_compute_script_ref_fee_with_params(utxos, parameters, &reference));
+      TRY(cardano_compute_transaction_fee(transaction, utxos, parameters, &amount));
+      result = component_node(memory, steps, copy_bytes(NULL, 0), copy_bytes(NULL, 0), lean_mk_string(""), component_cons(component_leaf(0, linear, copy_bytes(NULL, 0)), component_cons(component_leaf(0, execution, copy_bytes(NULL, 0)), component_cons(component_leaf(0, reference, copy_bytes(NULL, 0)), component_cons(component_leaf(0, amount, copy_bytes(NULL, 0)), lean_box(0))))));
+      break;
+    }
     default:
       break;
   }
@@ -215,6 +281,7 @@ cleanup:
   cardano_transaction_output_unref(&output);
   cardano_script_unref(&script);
   cardano_utxo_list_unref(&utxos);
+  cardano_utxo_list_unref(&empty);
   cardano_protocol_parameters_unref(&parameters);
   cardano_ex_unit_prices_unref(&prices);
   cardano_unit_interval_unref(&rate);
