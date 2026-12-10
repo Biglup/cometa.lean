@@ -680,3 +680,12 @@ example (expected : List Redeemer) (value : RedeemerPreparation.Resolved expecte
 example (request : Balancing.Request) (value : Balancing.Result request)
     (replacement : Transaction) : Balancing.Result request :=
   { value with transaction := replacement }
+
+/-- error: Unknown constant `Cometa.Fee.BatchQuote.mk` -/
+#guard_msgs in
+#check Fee.BatchQuote.mk
+
+/-- error: invalid {...} notation, constructor for `Fee.BatchQuote` is marked as private -/
+#guard_msgs in
+example (value : Fee.BatchQuote) (replacement : List UTxO) : Fee.BatchQuote :=
+  { value with priced := replacement }

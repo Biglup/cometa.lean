@@ -30,7 +30,7 @@ opaque protocolParameters (fields : @& Component) : EIO UInt32 Component
 
 /-- Native cost/size dispatch. Families 0 coin size, 1 output size, 2 script size,
 3 transaction size, 4 minimum ada, 5 linear fee, 6 legacy-tier reference fee,
-7 parameterized reference fee, 8 script fee, 9 total fee, 10 redeemer totals. -/
+7 parameterized reference fee, 8 script fee, 9 total fee, 10 redeemer totals, 11 checked whole-batch fee components/totals. -/
 @[extern "cometa_lean_fee"]
 opaque fee (family : UInt8) (fields : @& Component) : EIO UInt32 Component
 end Cometa.Internal

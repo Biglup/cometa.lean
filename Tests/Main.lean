@@ -29,6 +29,7 @@ import Tests.Provider
 import Tests.Evaluation
 import Tests.CoinSelection
 import Tests.Context
+import Tests.BatchFee
 import Tests.Fees
 import Tests.Proposals
 import Tests.Pools
@@ -139,6 +140,7 @@ def main : IO Unit := do
   Tests.Evaluation.run
   Tests.CoinSelection.run
   Tests.Context.run
+  Tests.BatchFee.run
   Tests.Fees.run
   Tests.Proposals.run
   Tests.Pools.run
