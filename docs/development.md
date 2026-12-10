@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -67,12 +67,13 @@ lake env leanchecker Cometa.Accounting
 lake env leanchecker Cometa.Signers
 lake env leanchecker Cometa.TransactionIndex
 lake env leanchecker Cometa.RedeemerPreparation
+lake env leanchecker Cometa.Balancing
 lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -881,3 +882,54 @@ errors after earlier updates, and repeated teardown. Kernel soundness/privacy
 checks are separate from conformance tests. `PrepareRedeemers` is the twentieth
 standalone workflow, tested from clean source and release archives. Checks remain
 offline Linux x86_64; other platforms and live networks have not been exercised.
+
+## Native non-Plutus balancing audit
+
+`cbits/cometa_balancing.h` is an explicit Lake input. The rc.7 audit covers
+`transaction_builder/balancing/transaction_balancing.c`, collateral/script-need
+helpers, the existing implicit accounting, selector, signer and fee implementations,
+and `transaction_body/transaction_body.c`. The adapter invokes the actual
+`cardano_balance_transaction_with_pool_state` loop with a scoped checked selector.
+It supplies no evaluator/deferred hooks or collateral because those fields are
+rejected by this workflow's preflight. Reference scripts and Byron input/change
+addresses are also rejected until their nonlinear fee paths are integrated.
+
+Imported bodies retain their CBOR cache even after setters mutate fields. The
+adapter clears only the private top-level body's cache before iteration. Otherwise
+the native fee calculation and final serialization can see the original draft.
+Witnesses, auxiliary data and subtransaction caches remain intact. This operation
+is restricted to unsigned drafts; the caller's immutable encoding never changes.
+The intent checker reconstructs both bodies with only top-level inputs/outputs/fee
+erased, then compares native bytes plus unchanged witness/auxiliary/validity snapshots.
+
+The loop calls selection once each iteration; a per-call counter enforces the
+caller limit (1–1000). The selector callback uses the existing request/conservation/
+minimum-ADA validators and caps encoded change, rejecting callback-added datums or
+reference scripts. Context layout begins with the existing owned selector context;
+its deallocator releases the closure/error exactly once. Pool arrays, parsed UTxOs,
+body, transaction, parameters and addresses are released on success/failure.
+Native error context and original structured callback errors are retained.
+Generated `Internal/Balancing.c` declares two borrowed objects and no world argument;
+the captured selection closure takes snapshot and world as its two remaining arguments.
+
+The resource envelope M is positive and at most 16 MiB; draft bytes, total UTxO
+bytes and total change bytes are each capped by M. A conservative bound of 4M+4096
+covers the working serialization, and 3M plus at most one million foreign witnesses
+bounds discovered/extra key hashes. Linear fee and witness-size products, output
+minimum-ADA products, and aggregate absolute asset terms including deposits and
+worst-case fee must fit INT64_MAX/64. The margin protects native unchecked signed
+intermediates and selector improvement arithmetic. It deliberately rejects some
+representable requests and is an audited bound, not a formal refinement of C.
+Final observations include the discovered/extra key-witness estimate (101 bytes per
+key plus tagged-set framing) in both minimum fee and maxTxSize checks. Witness
+completeness remains caller asserted. They also enforce minimum outputs/value sizes,
+minimum fee, original outputs, available/disjoint selection and batch conservation.
+
+`Tests.Balancing` covers native largest-first and seeded random-improve strategies,
+custom/reentrant adapters and preserved errors, bounded fee iteration, original fee
+floors, preselection, mint/burn/change, reference reservation, batch deficits,
+withdrawals/donations/direct deposits, pool-state fee exemptions and repeated pool
+corrections, invalid observations, insufficient funds, unsafe amounts/fees and
+unsupported script paths. Kernel validator/privacy checks remain separate. The
+21st clean-source/archive workflow is `BalancePayment`. Validation is offline
+Linux x86_64; no live network or other-platform execution is claimed.

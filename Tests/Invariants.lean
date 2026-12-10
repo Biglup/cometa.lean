@@ -670,3 +670,13 @@ example (expected : List (UInt64 × Redeemer)) (value : RedeemerPreparation.Inde
 example (expected : List Redeemer) (value : RedeemerPreparation.Resolved expected)
     (replacement : Redeemers) : RedeemerPreparation.Resolved expected :=
   { value with redeemers := replacement }
+
+/-- error: Unknown constant `Cometa.Balancing.Result.mk` -/
+#guard_msgs in
+#check Balancing.Result.mk
+
+/-- error: invalid {...} notation, constructor for `Balancing.Result` is marked as private -/
+#guard_msgs in
+example (request : Balancing.Request) (value : Balancing.Result request)
+    (replacement : Transaction) : Balancing.Result request :=
+  { value with transaction := replacement }

@@ -23,6 +23,7 @@ import Tests.Assembly
 import Tests.Withdrawals
 import Tests.Auxiliary
 import Tests.RedeemerPreparation
+import Tests.Balancing
 import Tests.Accounting
 import Tests.Provider
 import Tests.Evaluation
@@ -132,6 +133,7 @@ def main : IO Unit := do
   Tests.KeyWitnesses.run
   Tests.ScriptWitnesses.run
   Tests.RedeemerPreparation.run
+  Tests.Balancing.run
   Tests.Accounting.run
   Tests.Provider.run
   Tests.Evaluation.run

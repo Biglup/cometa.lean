@@ -1214,6 +1214,8 @@ ledger_children(lean_object* fields, size_t count, lean_object** children)
 #include "cometa_accounting.h"
 /* Draft lookups and deferred callbacks reuse the scoped snapshot codecs. */
 #include "cometa_redeemer_preparation.h"
+/* Native balancing retains checked selector callbacks for its whole loop. */
+#include "cometa_balancing.h"
 
 /* FOREIGN ENTRY POINTS ******************************************************/
 

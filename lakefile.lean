@@ -78,6 +78,9 @@ input_file feesSource where
 input_file subtransactionSource where
   path := "cbits" / "cometa_subtransaction.h"
 
+input_file balancingSource where
+  path := "cbits" / "cometa_balancing.h"
+
 input_file preparationSource where
   path := "cbits" / "cometa_redeemer_preparation.h"
 
@@ -125,6 +128,7 @@ target bridgeObject pkg : FilePath := do
   let components ← componentSource.fetch
   let fees ← feesSource.fetch
   let subtransaction ← subtransactionSource.fetch
+  let balancing ← balancingSource.fetch
   let preparation ← preparationSource.fetch
   let accounting ← accountingSource.fetch
   let provider ← providerSource.fetch
@@ -153,6 +157,8 @@ target bridgeObject pkg : FilePath := do
       addTrace fees.getTrace
       let _ ← subtransaction.await
       addTrace subtransaction.getTrace
+      let _ ← balancing.await
+      addTrace balancing.getTrace
       let _ ← preparation.await
       addTrace preparation.getTrace
       let _ ← accounting.await
@@ -213,7 +219,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -278,3 +284,6 @@ lean_exe inspectTransactionBalance where
 
 lean_exe prepareRedeemers where
   root := `Examples.PrepareRedeemers
+
+lean_exe balancePayment where
+  root := `Examples.BalancePayment

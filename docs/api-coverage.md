@@ -55,7 +55,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; automatic builders and subtransaction hook integration remain open |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
-| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; automatic balancing, complete witness estimates and chain-state accounting remain open |
+| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native non-Plutus fee/change balancing implemented; Plutus/collateral/reference-script balancing, complete witness estimates and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; hosted backends, external factory adoption and long-lived builder integration remain open |
 
@@ -778,3 +778,35 @@ all purpose payloads, wrong observations, repeated partial failure and reentranc
 The twentieth clean-source/archive workflow runs unsigned preparation and commitment
 rebuilding. Automatic balancing/convergence, automatic association for non-spending
 purposes, subtransaction builder hooks and live-network validation remain open.
+
+## Native balancing implementation evidence
+
+| Native operation | Lean surface | Contract |
+|---|---|---|
+| `cardano_balance_transaction_with_pool_state` | `Balancing.balance` | Actual bounded native fee/input/change loop; original fee floor and requested outputs retained |
+| `cardano_coin_selector_new` and native selector factories | Injected `CoinSelector` through `Internal.balancingSelection` | Shared checked selection on every iteration; native factories, custom and reentrant callbacks; original errors preserved |
+| Native accounting, signer/pool-state and fee routines used by the loop | `Balancing.Request/Result` | Multi-asset and batch conservation, implicit amounts, repeated pool credit and native witness estimation |
+| `cardano_transaction_body_clear_cbor_cache` | Internal working-copy preparation | Clear only unsigned top-level body cache so fee iteration/serialization reflect setters; caller bytes unchanged |
+
+`Balancing.Valid/checkObservations` and its soundness theorem validate native-normalized
+intent preservation, original outputs, mandatory available inputs and reservation,
+change address, observed minimum costs, fee floor, maximum size and conservation.
+Private results retain those observations and the checked batch accounting result.
+The proof is about observations; it does not prove C execution, signer completeness,
+UTxO freshness or ledger acceptance. Original top-level inputs are mandatory; all
+spending/reference inputs at every level need unique caller-supplied resolution.
+
+This workflow handles unsigned bodies/batches without redeemers or collateral and
+without reference scripts or Byron input/change addresses. Native-script signature
+alternatives require caller-supplied extra witness counts. Pool-state exemptions
+reduce owner estimates at protocol 12 but do not waive deposits. Native selection
+must receive a nonnegative funding target; excess implicit/minted value may be
+rejected. Iterations are capped, and conservative byte/asset/fee envelopes reject
+unsafe native arithmetic before it runs. No alternative selector is tried on failure.
+
+The native suite covers fee convergence, all available seeded selector modes,
+custom/reentrant selection, failure cleanup, input/intent/output preservation,
+multi-asset mint/burn, batch funding, pool corrections, unsupported fields and
+arithmetic boundaries. `BalancePayment` is the 21st standalone consumer workflow.
+Plutus evaluation/collateral/deferred integration, reference-script/Byron fee paths,
+automatic non-spending reassociation, wallets and hosted backends remain open.
