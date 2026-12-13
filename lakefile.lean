@@ -219,7 +219,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.BatchFee, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -287,3 +287,6 @@ lean_exe prepareRedeemers where
 
 lean_exe balancePayment where
   root := `Examples.BalancePayment
+
+lean_exe inspectBatchCosts where
+  root := `Examples.InspectBatchCosts

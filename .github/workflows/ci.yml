@@ -50,7 +50,7 @@ jobs:
           clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
       - name: Build and test with automatic native setup
         run: |
-          lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment
+          lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts
           lake test
           lake lean Tests/Invariants.lean
           lake env leanchecker Cometa.Plan
@@ -93,6 +93,7 @@ jobs:
           lake env leanchecker Cometa.TransactionIndex
           lake env leanchecker Cometa.RedeemerPreparation
           lake env leanchecker Cometa.Balancing
+          lake env leanchecker Cometa.BatchFee
           lake env leanchecker Cometa.Fee
           lake exe inspectTransaction Examples/transaction.cbor.hex
       - name: Check native memory ownership

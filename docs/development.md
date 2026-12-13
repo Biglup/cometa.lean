@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -68,6 +68,7 @@ lake env leanchecker Cometa.Signers
 lake env leanchecker Cometa.TransactionIndex
 lake env leanchecker Cometa.RedeemerPreparation
 lake env leanchecker Cometa.Balancing
+lake env leanchecker Cometa.BatchFee
 lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
@@ -677,7 +678,7 @@ in its transaction ID; it is not an assertion that either input exists on a netw
 The fifteenth consumer example builds an unsigned contextual deposit batch.
 Acceptance of native codecs does not establish era activation, current balances,
 funding, required-guard satisfaction or complete contextual transaction-building
-parity. Full fee quotation remains explicitly guarded against contextual bodies.
+parity. The legacy fee helpers reject contextual bodies; `Fee.batchQuote` resolves all levels.
 
 
 ## Coin-selector native and callback audit
@@ -891,8 +892,8 @@ helpers, the existing implicit accounting, selector, signer and fee implementati
 and `transaction_body/transaction_body.c`. The adapter invokes the actual
 `cardano_balance_transaction_with_pool_state` loop with a scoped checked selector.
 It supplies no evaluator/deferred hooks or collateral because those fields are
-rejected by this workflow's preflight. Reference scripts and Byron input/change
-addresses are also rejected until their nonlinear fee paths are integrated.
+rejected by this workflow's preflight. Byron input/change addresses are rejected;
+reference pricing is integrated as documented below.
 
 Imported bodies retain their CBOR cache even after setters mutate fields. The
 adapter clears only the private top-level body's cache before iteration. Otherwise
@@ -933,3 +934,40 @@ corrections, invalid observations, insufficient funds, unsafe amounts/fees and
 unsupported script paths. Kernel validator/privacy checks remain separate. The
 21st clean-source/archive workflow is `BalancePayment`. Validation is offline
 Linux x86_64; no live network or other-platform execution is claimed.
+
+
+## Whole-batch fee and reference-pricing audit
+
+The existing `Internal.Fee` UInt8/borrowed Component ABI now includes family 11;
+no new extern convention is introduced. `check_fee_batch` retains the transaction
+body, subtransaction set, each frame, witness set and redeemers while traversing
+all declared units. It guards aggregate memory and CPU additions both within and
+across levels before rc.7's unchecked `get_batch_ex_units` runs. Acquired references
+are released on all paths and reset after unref. The priced UTxO list deliberately
+retains repeated occurrences across bodies; its script-size sum is checked against
+SIZE_MAX. Separate native calls return linear, execution, reference and total fees;
+execution uses an empty reference list. Returned observations are copied and checked.
+
+The audit follows `transaction_builder/fee.c` and the balancer's `get_priced_inputs`
+and `add_sub_transaction_priced_inputs` at the pinned rc.7 revision. Spending and
+reference inputs are deduplicated per body; body lists are concatenated without
+global deduplication. Reference scripts on original outputs affect serialized size
+and minimum ADA, but are not charged as references merely for being created.
+
+For balancing, all available UTxOs bound any top-level selection, with fixed
+subtransaction occurrences added separately. Native script sizes determine the
+maximum tier count (capped at 65536). The envelope starts at ceil(initial price),
+then uses max(previous, ceil(previous * reduced multiplier)) at every tier.
+Each multiplication is checked against UInt64 and total bytes times the maximum
+price against INT64_MAX/64. This dominates the native rounded-up fallback for
+any smaller byte count, including multipliers below one. Thus that fallback can
+succeed if exact arithmetic overflows, and the native minimum successful fallback
+cannot exceed the envelope. This avoids assuming monotonicity of the native choice
+among exact/coarsened/halved/rounded algorithms. The linear/witness envelope is
+added before the existing total-magnitude guard. No C correctness theorem is claimed.
+
+The conformance suite and Valgrind exercise whole-batch overflow cleanup, per-body
+multiplicity, exact tiers, extreme fallback intermediates, spent script pricing
+and created-script preservation. Pure resolution/component validators and private
+constructor guards are checked independently. The 22nd standalone consumer uses
+explicit prices and synthetic inputs. All checks remain offline Linux x86_64.

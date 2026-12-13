@@ -182,7 +182,30 @@ private def boundaries : IO Unit := do
   let input ← native (utxo 0)
   let output ← native (Output.create input.output.address input.output.value.val .none (some script))
   let refInput ← native (UTxO.create input.reference output)
-  reject (Balancing.balance { request with available := [refInput] }) "reference script unsupported"
+  let priced ← native (ProtocolParameters.create { request.parameters.view with
+    refScriptCostPerByte := ← native (EIO.ofExcept (NonnegativeRational.ofFraction 15 1)) })
+  let result ← native (Balancing.balance { request with available := [refInput], parameters := priced })
+  let quote ← native (Fee.batchQuote result.transaction [refInput] priced)
+  check (quote.reference.value > 0 && result.after.fee ≥ quote.total.value) "spent reference script priced"
+  let config ← native (EIO.ofExcept (← native request.transaction.body).toConfig)
+  let withScript ← native (Output.create output.address (Value.lovelace 2000000) .none (some script))
+  let created ← native (Transaction.ofBody (← native (TransactionBody.create { config with outputs := #[withScript] })))
+  let result ← native (Balancing.balance { request with transaction := created })
+  check (result.after.outputs.head?.map Output.toCbor == some withScript.toCbor) "created reference script preserved"
+  let shared ← native (UTxO.create ⟨input.reference.transactionId, 9⟩ output)
+  let references ← native (InputSet.ofList [shared.reference])
+  let subInput ← native (utxo 2 1000000)
+  let subBody ← native (SubTransactionBody.create {
+    inputs := ← native (InputSet.ofList [subInput.reference]), referenceInputs := some references,
+    outputs := #[← native (Output.create output.address (Value.lovelace 2000000))] })
+  let sub ← native (SubTransaction.create subBody (← native (WitnessSet.create {})) (← native (CostModels.ofList [])))
+  let batch ← native (Transaction.ofBody (← native (TransactionBody.create { config with
+    referenceInputs := some references, subTransactions := some (← native (SubTransactions.ofList [sub])) })))
+  let pool := request.available ++ [shared, subInput]
+  let result ← native (Balancing.balance { request with transaction := batch, available := pool, parameters := priced })
+  let quote ← native (Fee.batchQuote result.transaction pool priced)
+  check (quote.reference.value == 30 * (← native (Fee.scriptSize script)).toNat) "shared batch reference priced twice by balancer"
+  check (!result.after.inputs.contains shared.reference && result.accounting.balanced) "priced reference reserved and batch conserved"
   let data ← native (EncodedPlutusData.ofData (.integer 0))
   let r ← native (Redeemer.create .spend 0 data ⟨0, 0⟩)
   let witnesses ← native (WitnessSet.create { redeemers := some (← native (Redeemers.ofList [r])) })

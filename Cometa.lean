@@ -35,6 +35,7 @@ import Cometa.Provider
 import Cometa.Evaluation
 import Cometa.CoinSelection
 import Cometa.Fee
+import Cometa.BatchFee
 import Cometa.ProtocolParameters
 import Cometa.Proposal
 import Cometa.Certificate
