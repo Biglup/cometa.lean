@@ -112,6 +112,27 @@ def run : IO Unit := do
     check (quote.exUnits.memory > 0 && result.collateral.inputs.length == 1 && result.keys.length == 2)
       "whole-batch evaluation and collateral including sub-only Plutus"
     reject (Building.build { batched with subTransactions := [] }) "missing subtransaction plan accepted"
+  let guarded ← native (fixture .v4)
+  let witnesses ← native guarded.balancing.transaction.witnesses
+  let some script := witnesses.scripts.scripts.head? | throw (IO.userError "fixture script")
+  let mut children := []
+  let mut plans := []
+  for value in [0, 1] do
+    let data ← native (EncodedPlutusData.ofData (.integer value))
+    let redeemer ← native (Redeemer.create .guarding 0 data ⟨0, 0⟩)
+    let ws ← native (witnesses.withRedeemers (← native (Redeemers.ofList [redeemer])))
+    let body ← native (SubTransactionBody.create {
+      inputs := ← native (InputSet.ofList []), outputs := #[], guards := some [.script script.hash],
+      scriptDataHash := ← native (ws.scriptDataHash guarded.topLevel.models) })
+    children := children ++ [← native (SubTransaction.create body ws guarded.topLevel.models)]
+    plans := plans ++ [Building.Level.mk guarded.topLevel.models [⟨.guard (.script script.hash), fun _ => pure data⟩] []]
+  let c ← native (EIO.ofExcept (← native guarded.balancing.transaction.body).toConfig)
+  let body ← native (TransactionBody.create { c with subTransactions := some (← native (SubTransactions.ofList children)) })
+  let tx ← native (Transaction.withWitnesses body witnesses guarded.topLevel.models)
+  let guarded := { guarded with balancing := { guarded.balancing with transaction := tx }, subTransactions := plans }
+  let result ← native (Building.build guarded)
+  check (result.originalSubIntents.length == 2 && result.originalSubIntents == result.finalSubIntents)
+    "distinct subtransactions differing only in redeemers preserve positional intent"
   let request ← native fixture
   reject (Building.build { request with collateral := [] }) "missing collateral accepted"
   reject (Building.build { request with collateral := request.balancing.available }) "overlapping collateral accepted"

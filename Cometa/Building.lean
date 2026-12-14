@@ -290,15 +290,25 @@ private def collateralObservation (request : Request) (tx : Transaction) : EIO E
       (request.balancing.parameters.view.maxValueSize == 0 || size.size ≤ request.balancing.parameters.view.maxValueSize.toNat)
   return ⟨inputs, CoinSelection.totalInputs resolved, returned, (b.totalCollateral.map Lovelace.value).getD 0, valid⟩
 
-private def intent (request : Request) (tx : Transaction) : EIO Error Balancing.Intent := do
+private def intent (request : Request) (tx : Transaction) :
+    EIO Error (Balancing.Intent × List Balancing.Intent) := do
   let empty ← Redeemers.ofList []
-  let cleared ← install tx (request.topLevel :: request.subTransactions)
-    (List.replicate (request.subTransactions.length + 1) empty)
-  let c ← EIO.ofExcept (← cleared.body).toConfig
+  let subs ← children tx
+  unless subs.length == request.subTransactions.length do throw (.invalidInput "Intent level count mismatch")
+  -- Compare per-level observations without rebuilding a set of erased bodies:
+  -- distinct valid IDs can become identical when only redeemers are erased.
+  let subIntents ← (subs.zip request.subTransactions).mapM fun (sub, plan) => do
+    let ws ← sub.witnesses.withRedeemers empty
+    let c ← EIO.ofExcept sub.body.toConfig
+    let body ← SubTransactionBody.create { c with scriptDataHash := ← ws.scriptDataHash plan.models }
+    return (body.toCbor, ws.toCbor, sub.auxiliaryData.map AuxiliaryData.toCbor, true)
+  let ws ← (← tx.witnesses).withRedeemers empty
+  let c ← EIO.ofExcept (← tx.body).toConfig
   let body ← TransactionBody.create { c with
     inputs := ← InputSet.ofList [], outputs := #[], fee := ← EIO.ofExcept (Lovelace.ofNat 0),
-    collateral := none, collateralReturn := none, totalCollateral := none }
-  return (body.toCbor, (← cleared.witnesses).toCbor, (← cleared.auxiliaryData).map AuxiliaryData.toCbor, tx.scriptValidity)
+    collateral := none, collateralReturn := none, totalCollateral := none, subTransactions := none,
+    scriptDataHash := ← ws.scriptDataHash request.topLevel.models }
+  return ((body.toCbor, ws.toCbor, (← tx.auxiliaryData).map AuxiliaryData.toCbor, tx.scriptValidity), subIntents)
 
 /-- Completed unsigned draft with stable evaluation and checked conservation. -/
 structure Result (request : Request) where
@@ -319,6 +329,12 @@ structure Result (request : Request) where
   accounting : Accounting.BatchResult
   /-- Checked preservation and cost relation across the entire build. -/
   valid : Balancing.Valid request.balancing reserved before after
+  /-- Original per-subtransaction identities with redeemers/commitments normalized. -/
+  originalSubIntents : List Balancing.Intent
+  /-- Final per-subtransaction identities in the same native order. -/
+  finalSubIntents : List Balancing.Intent
+  /-- Every subtransaction's other body, witness and auxiliary fields are preserved. -/
+  subIntentsPreserved : originalSubIntents = finalSubIntents
   /-- Whether any level contains a redeemer. -/
   needsCollateral : Bool
   /-- Final collateral observations. -/
@@ -386,14 +402,17 @@ def build (request : Request) (selector : CoinSelector := CoinSelector.largestFi
     budgets := newBudgets
     if stable : evaluated.toCbor = pass.transaction.toCbor then
       let originalBefore := { pass.before with
-        intent := initialIntent, inputs := config.inputs.references,
+        intent := initialIntent.1, inputs := config.inputs.references,
         outputs := config.outputs.toList, fee := config.fee.value }
-      let after := { pass.after with intent := ← intent request pass.transaction }
+      let finalIntent ← intent request pass.transaction
+      let after := { pass.after with intent := finalIntent.1 }
+      let subPreserved ← EIO.ofExcept (if h : initialIntent.2 = finalIntent.2 then .ok (PLift.up h)
+        else .error (.invalidInput "Builder changed subtransaction intent or ordering"))
       let valid ← EIO.ofExcept (Balancing.checkObservations request.balancing pass.reserved originalBefore after)
       let collateral ← collateralObservation request pass.transaction
       let proof ← EIO.ofExcept (checkCollateral request needed after.fee collateral)
       return ⟨pass.transaction, round + 1, iterations, originalBefore, after, pass.reserved, pass.accounting,
-        valid.down, needed, collateral, proof.down, evaluated.toCbor, stable, ← witnessKeys request pass.transaction⟩
+        valid.down, initialIntent.2, finalIntent.2, subPreserved.down, needed, collateral, proof.down, evaluated.toCbor, stable, ← witnessKeys request pass.transaction⟩
     current := evaluated
   throw (.invalidInput "Builder did not reach a preparation/evaluation/fee fixed point within its round limit")
 

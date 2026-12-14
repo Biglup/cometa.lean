@@ -1031,6 +1031,11 @@ slots per sub cover separate set framing when charged through the top-level nati
 foreign-signature count. This is an estimate, not a witness-completeness theorem;
 Byron/bootstrap and final signed-size validation remain later work.
 
+Subtransaction intent is compared as an ordered list of independent native body,
+witness and auxiliary observations. It is not rebuilt into a set after redeemer
+erasure: otherwise valid frames differing only in redeemers could acquire duplicate
+normalized IDs. A regression builds two such distinct guarding subtransactions.
+
 The private result stores the existing global preservation/cost relation, a pure
 collateral relation with a soundness theorem, and exact bytes after final checked
 preparation/evaluation. These prove copied observations only. Native conformance,
