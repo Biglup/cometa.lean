@@ -48,14 +48,14 @@ audit. Reconcile the baseline whenever upstream changes.
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
 | Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native construction and getters for all pinned body keys 0–9, 11, 13–27 |
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding and native transaction evaluation implemented; standalone VM operations remain open |
-| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; native draft lookups, spending reassociation and deferred payload hooks implemented; wallet signing and automatic non-spending reassociation remain open |
+| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; native draft lookups, spending reassociation and deferred payload hooks implemented; entity-based reassociation for all seven purposes is integrated in `Building`; wallet signing remains open |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
-| Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; automatic builders and subtransaction hook integration remain open |
+| Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; whole-batch preparation/evaluation convergence and per-level deferred hooks are implemented in `Building` |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
-| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native non-Plutus fee/change balancing implemented; Plutus/collateral balancing, complete witness estimates and chain-state accounting remain open |
+| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native balancing plus whole-batch Plutus/collateral building and conservative per-level key estimates implemented; Byron estimates, authorization completeness and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; hosted backends, external factory adoption and long-lived builder integration remain open |
 
@@ -829,3 +829,47 @@ Reference pricing is capped at 65536 tiers. These APIs do not establish ledger
 reference-size/execution limits, actual script use, input freshness or witness
 completeness. Plutus evaluation/collateral/deferred balancing and Byron fee estimates
 remain open. Validation is offline Linux x86_64.
+
+
+## Integrated unsigned builder implementation evidence
+
+| Boundary | Lean API | Evidence and limits |
+| --- | --- | --- |
+| Actual pool-state-aware native balancing loop and collateral helper | `Building.build`, internal declared-budget pass | Repeated native selection/fee/collateral convergence with unchanged declared budgets; execution is separately required before completion |
+| Native purpose index functions and copied guard order | `Building.Purpose`, `pointer`, `project` | All seven purposes use stable entities; top/sub local projections use native codecs; missing/duplicate targets fail |
+| Actual native deferred list | `Building.Recipe`, per-level preparation | Immutable enclosing/local snapshots, canonical resolved local inputs, repeatable callbacks and preserved errors |
+| Native/custom/provider evaluators | Injected `TxEvaluator` | Every level evaluated against one snapshot, aggregate whole-batch caps, all commitments installed together; exact-byte fixed point required |
+| Native key collector and script snapshots | `Building.witnessKeys` | Per-level native keys, all native-script signature alternatives, application keys and conservative sub-frame padding; no authorization proof |
+| Native collateral and checked snapshots | `CollateralValid/checkCollateral` | Dedicated disjoint key-address pool, count/percentage, all-asset conservation and return output costs/address |
+| Existing pure balancing validator | Private `Building.Result` | Global original intent/outputs/input retention, costs/size/conservation, explicit collateral proof and byte equality proof |
+
+Native tests cover V1–V4, changed spending indices, final-fee deferred data, mixed
+batches and sub-only Plutus, all seven pointer mappings, native callback adapters,
+evaluation and payload failures, wrong returned budgets, execution caps, missing or
+overlapping collateral and bounded nonconvergence. Proof/privacy checks remain
+separate. `BuildScriptPayment` is the 23rd clean-source/archive workflow.
+
+The safety domain is intentionally conservative: no signatures or initial collateral
+fields, Shelley input/change addresses, explicit commitment models, complete resolved
+inputs and complete recipe sets, collateral candidate count capped by protocol,
+nonnegative native funding targets and bounded resources. Rebuilding normalizes
+native encodings. Required top-level guard membership is checked; actual ledger
+acceptance and authorization are not claimed. Scripts, datums and ordinary body
+fields use the existing typed construction APIs. Provider-backed acquisition,
+wallets/signing and remaining historical/Byron/native limitations belong to the
+subsequent grouped changes. Validation remains offline Linux x86_64.
+
+## Remaining grouped delivery plan
+
+1. Integrated unsigned building: implemented in this change, with the explicit
+   supported domain and remaining ledger/native limitations recorded above.
+2. Wallets and signing: key derivation, encrypted software wallets, external signers,
+   witness creation/association and secret cleanup.
+3. Connected workflows: hosted providers, native instance lifecycle, chain-state
+   resolution and explicit build/sign/submit/confirm integration.
+4. Parity completion: remaining primitives, historical encodings, standalone VM
+   operations, Byron support, native limitations and additional platform coverage.
+
+Tests, kernel checks, ownership audits and documentation accompany each group.
+Live-network validation requires suitable network context and explicit submission
+instructions; it is not inferred from successful offline construction.
