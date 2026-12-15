@@ -31,6 +31,8 @@ import Cometa.RedeemerPreparation
 import Cometa.Balancing
 import Cometa.Building
 import Cometa.Accounting
+import Cometa.Wallet
+import Cometa.Signing
 import Cometa.Signers
 import Cometa.Provider
 import Cometa.Evaluation

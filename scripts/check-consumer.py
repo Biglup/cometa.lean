@@ -18,6 +18,7 @@
 # IMPORTS ---------------------------------------------------------------------
 
 import argparse
+import hashlib
 import json
 import shutil
 import subprocess
@@ -67,6 +68,7 @@ def verify(source: Path, consumer: Path) -> None:
     shutil.copyfile(source / "Examples/BalancePayment.lean", consumer / "BalancingMain.lean")
     shutil.copyfile(source / "Examples/InspectBatchCosts.lean", consumer / "BatchCostsMain.lean")
     shutil.copyfile(source / "Examples/BuildScriptPayment.lean", consumer / "BuildingMain.lean")
+    shutil.copyfile(source / "Examples/SignTransaction.lean", consumer / "SigningMain.lean")
     (consumer / "lakefile.lean").write_text(
         "import Lake\nopen Lake DSL\npackage consumer\n"
         f"require cometa from {json.dumps(str(source))}\n"
@@ -92,6 +94,7 @@ def verify(source: Path, consumer: Path) -> None:
         "lean_exe balancePayment where\n  root := `BalancingMain\n"
         "lean_exe inspectBatchCosts where\n  root := `BatchCostsMain\n"
         "lean_exe buildScriptPayment where\n  root := `BuildingMain\n"
+        "lean_exe signTransaction where\n  root := `SigningMain\n"
         "lean_exe inspectTransactionCosts where\n  root := `CostsMain\n", encoding="utf-8")
     address = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
     subprocess.run(["lake", "exe", "inspect", address, "2000000"], cwd=consumer, check=True)
@@ -167,6 +170,20 @@ def verify(source: Path, consumer: Path) -> None:
                     str(source / "Examples/evaluation-utxo.cbor.hex"),
                     str(source / "Examples/contextual-fee-utxo.cbor.hex"), address, "2000000"],
                    cwd=consumer, check=True)
+    # Deliberately insecure synthetic counter inputs for offline conformance.
+    key_file = consumer / "synthetic-key.bin"
+    password_file = consumer / "synthetic-password.bin"
+    try:
+        key_file.write_bytes(bytes(range(32)))
+        password_file.write_bytes(bytes(range(24)))
+        public_key = bytes.fromhex("03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8")
+        key_hash = hashlib.blake2b(public_key, digest_size=28).hexdigest()
+        subprocess.run(["lake", "exe", "signTransaction",
+                        str(source / "Examples/transaction.cbor.hex"), str(key_file),
+                        str(password_file), key_hash], cwd=consumer, check=True)
+    finally:
+        key_file.unlink(missing_ok=True)
+        password_file.unlink(missing_ok=True)
     print("Clean-source downstream consumer passed (automatic native setup)")
 
 

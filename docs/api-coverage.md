@@ -48,7 +48,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
 | Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native construction and getters for all pinned body keys 0–9, 11, 13–27 |
 | Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding and native transaction evaluation implemented; standalone VM operations remain open |
-| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; native draft lookups, spending reassociation and deferred payload hooks implemented; entity-based reassociation for all seven purposes is integrated in `Building`; wallet signing remains open |
+| Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; native draft lookups, spending reassociation and deferred payload hooks implemented; entity-based reassociation for all seven purposes is integrated in `Building`; native encrypted wallets, public derivation and checked top-level/subtransaction signing implemented |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
@@ -56,7 +56,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; whole-batch preparation/evaluation convergence and per-level deferred hooks are implemented in `Building` |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native balancing plus whole-batch Plutus/collateral building and conservative per-level key estimates implemented; Byron estimates, authorization completeness and chain-state accounting remain open |
-| Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Missing |
+| Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Native encrypted entropy/raw/extended Ed25519 wallets, BIP32 public derivation, all native transaction/subtransaction signing paths, replaceable/routed signers and explicitly scoped revocable secret buffers implemented; mnemonic/key generation and Byron-specific paths remain parity work |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; hosted backends, external factory adoption and long-lived builder integration remain open |
 
 For each row, maintain a per-feature mapping as it is implemented: native symbol
@@ -863,8 +863,9 @@ subsequent grouped changes. Validation remains offline Linux x86_64.
 
 1. Integrated unsigned building: implemented in this change, with the explicit
    supported domain and remaining ledger/native limitations recorded above.
-2. Wallets and signing: key derivation, encrypted software wallets, external signers,
-   witness creation/association and secret cleanup.
+2. Wallets and signing: implemented with native encrypted software handlers,
+   public derivation, replaceable/routed signers, exact witness association and
+   explicit secret cleanup; supported domain and remaining limits appear below.
 3. Connected workflows: hosted providers, native instance lifecycle, chain-state
    resolution and explicit build/sign/submit/confirm integration.
 4. Parity completion: remaining primitives, historical encodings, standalone VM
@@ -873,3 +874,45 @@ subsequent grouped changes. Validation remains offline Linux x86_64.
 Tests, kernel checks, ownership audits and documentation accompany each group.
 Live-network validation requires suitable network context and explicit submission
 instructions; it is not inferred from successful offline construction.
+
+
+## Wallets and signing group
+
+`Secret`, `Wallet` and `Signing` implement the second grouped delivery. Software
+wallets use the actual native encrypted factories and serialization. Supported
+material is BIP39 entropy (16/20/24/28/32 bytes), normal Ed25519 keys (32 bytes),
+and extended Ed25519 keys (64 bytes). Storage passwords contain 1–128 raw bytes;
+the entropy handler uses an empty BIP39 derivation password. There is no plaintext
+Lean import/export or mnemonic/key-generation API. Native buffers have explicit
+scoped revocation and wiping, with a finalizer only as fallback. Escaped handles
+fail after closure; an already-running operation may complete from its wiped-on-exit
+copy. Source files, backups, operating-system copies and process protections are
+application responsibilities.
+
+Public account derivation hardens purpose/coin/account and permits nonhardened
+role/index derivation for roles 0–5. Inputs are bounded before native conversion.
+Encrypted envelope import checks exact native roundtripping and size; password
+authentication occurs during an operation. Public keys carry native credential
+hashes. Native signature results from all four top/subtransaction and raw/BIP32
+handler paths are subject to the same checks as external signers.
+
+The replaceable `Signing.Signer` receives the exact frame and explicit credential
+hashes/paths. `Signer.run` rejects malformed requests before callback invocation,
+then checks exact hash coverage and every signature against the exact body ID.
+Empty requests bypass the backend. `Signing.routed` supports independent wallets
+and external/hardware/application backends without changing internal modules.
+Checked results carry proved copied membership; cryptographic/native correctness
+remains a conformance claim. Attachment preserves exact body identity and native
+non-key field snapshots and rejects conflicts/replay. `Signing.checkFee` prices
+the actual signed whole batch and checks protocol size, using complete resolution.
+
+Signing does not establish authority, satisfy native/Plutus scripts or certify
+ledger acceptance. BIP32 paths are explicit; automatic wallet discovery is not
+implied. Signed subtransactions must be installed before parent signing, followed
+by any required reevaluation of the changed parent body. Connected final-body
+validation/build/sign/submit/confirm orchestration remains group 3. Standalone
+secret generation/mnemonics, arbitrary-message crypto, Byron signing and remaining
+native/historical limitations remain group 4. Hardware interaction is supplied
+by application callbacks and was not exercised against a device. Conformance,
+private-constructor/kernel checks and the downstream example run offline on Linux
+x86_64; no live transaction was submitted.
