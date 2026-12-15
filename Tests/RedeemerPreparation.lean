@@ -107,6 +107,15 @@ private def positions : IO Unit := do
   let tx ← native (configure tx fun c => { c with votingProcedures := some votes })
   for (voter, index) in voters.zip [4, 3, 2, 1, 0] do
     check ((← native (TransactionIndex.voter tx voter)) == some index) "ledger voter order"
+  let tx ← native (configure tx fun c => { c with guards := some [.key low, .script high] })
+  for (purpose, tag, index) in [
+      (Building.Purpose.spend first.reference, RedeemerTag.spend, 0),
+      (.mint high, .mint, 1), (.certificate a, .certifying, 1),
+      (.withdrawal script, .reward, 0), (.voter (.drep (.script high)), .voting, 2),
+      (.proposal p, .proposing, 1), (.guard (.script high), .guarding, 1)] do
+    check ((← native (Building.pointer tx purpose)) == (tag, index)) "builder stable entity pointer"
+  reject (Building.pointer tx (.guard (.key low))) "key guard redeemer"
+  reject (Building.pointer tx (.spend absent.reference)) "absent builder entity"
   let spend ← native (redeemer .spend 10)
   let mint ← native (redeemer .mint 0)
   let guard ← native (redeemer .guarding 1)

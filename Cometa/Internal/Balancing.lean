@@ -32,4 +32,11 @@ this synchronous call. The callback consumes snapshot plus world token. -/
 opaque balance (fields : @& Component) (callback : @& (Component → EIO Error Component)) :
     EIO Error Component := balancingFailure 7
 
+/-- Native fee/change/collateral pass retaining declared budgets. This performs no
+script execution; only the bounded whole-batch builder may treat a stable,
+subsequently evaluated draft as completed. Same borrowed ABI as `balance`. -/
+@[extern "cometa_lean_balance_declared"]
+opaque balanceDeclared (fields : @& Component) (callback : @& (Component → EIO Error Component)) :
+    EIO Error Component := balancingFailure 7
+
 end Cometa.Internal

@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts buildScriptPayment
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -68,6 +68,7 @@ lake env leanchecker Cometa.Signers
 lake env leanchecker Cometa.TransactionIndex
 lake env leanchecker Cometa.RedeemerPreparation
 lake env leanchecker Cometa.Balancing
+lake env leanchecker Cometa.Building
 lake env leanchecker Cometa.BatchFee
 lake env leanchecker Cometa.Fee
 lake exe inspectTransaction Examples/transaction.cbor.hex
@@ -971,3 +972,75 @@ multiplicity, exact tiers, extreme fallback intermediates, spent script pricing
 and created-script preservation. Pure resolution/component validators and private
 constructor guards are checked independently. The 22nd standalone consumer uses
 explicit prices and synthetic inputs. All checks remain offline Linux x86_64.
+
+
+## Integrated whole-batch builder audit
+
+`Cometa.Building` orchestrates existing native operations rather than implementing
+another codec, evaluator, coin selector or fee algorithm. The pinned rc.7
+`balance_transaction` loop only updates top-level budgets and leaves script-data
+commitment completion to the surrounding native builder. It does not evaluate
+sub-only Plutus batches itself. A single native pass therefore cannot establish
+whole-batch evaluation/commitment convergence.
+
+`cometa_lean_balance_declared` shares the existing native balancing adapter and
+adds an owned dedicated collateral UTxO list and scoped native evaluator object.
+Its deliberately internal evaluator retains and returns the current top-level
+redeemer list without executing scripts. The native loop writes identical budgets;
+no redeemer index/data mutation occurs within the pass. `check_fee_batch` protects
+aggregate native unit arithmetic. Public `Building.build` never treats this as
+execution: it resolves stable purposes and deferred payloads, evaluates every level
+on the same immutable snapshot, installs all commitments, and requires exact byte
+equality with the balanced draft before returning. If any change remains, the next
+pass retains selected inputs and fee but resets original outputs and collateral.
+
+The source audit covers `balancing/transaction_balancing.c`,
+`balancing/internals/collateral.c`, `evaluation/tx_evaluator.c`,
+`internals/builder_build.c`, `builder_redeemers.c`, `builder_witnesses.c`, native
+transaction index helpers and the existing deferred-list/fee adapters. Guard
+positions follow the copied native insertion order, as in native `guard_index`.
+Subtransactions are projected with native body construction for shared native
+index/signer lookups. Their full production serialization remains native.
+
+Generated `Internal/Balancing.c` confirms both externs take two borrowed Lean
+objects without a direct world argument. The declared evaluator has no context or
+Lean closure; factory destruction safely releases a null context. Its witness
+getter and returned redeemer list acquire references; the witness is unreferenced
+immediately and the native loop owns/releases the returned list. The outer adapter
+owns evaluator, collateral list, selector, transaction, parameters and pools through
+cleanup. Original selector errors remain transferred unchanged. The unsigned private
+top-body CBOR cache is cleared as before; witnesses/subframes are retained unchanged
+inside a declared pass, and native constructors rebuild them outside that pass.
+
+The existing conservative serialization/asset/witness bounds now include collateral
+pool bytes/values and the exact declared execution fee. Native collateral percentage
+arithmetic is checked upstream; preflight additionally bounds the maximum fee/floor
+percentage amount by INT64_MAX/64. A dedicated pool disjoint from all available
+spending/reference inputs prevents input reuse; all collateral payment credentials
+must be Shelley keys. Bounding candidate count by `maxCollateralInputs` ensures the
+native selection cannot exceed that count. Collateral return address, minimum ADA,
+maximum value size and full-asset conservation are independently checked afterwards.
+The native collateral selector remains its built-in largest-first instance; normal
+spending selection and evaluation remain replaceable. Extreme representable cases
+can be rejected by the conservative envelope.
+
+All native-script signature alternatives are conservatively collected from witness
+and resolved/created-output scripts across the batch. Each level also uses the native signer collector
+and explicit application keys. Subtransaction key counts and two extra witness
+slots per sub cover separate set framing when charged through the top-level native
+foreign-signature count. This is an estimate, not a witness-completeness theorem;
+Byron/bootstrap and final signed-size validation remain later work.
+
+Subtransaction intent is compared as an ordered list of independent native body,
+witness and auxiliary observations. It is not rebuilt into a set after redeemer
+erasure: otherwise valid frames differing only in redeemers could acquire duplicate
+normalized IDs. A regression builds two such distinct guarding subtransactions.
+
+The private result stores the existing global preservation/cost relation, a pure
+collateral relation with a soundness theorem, and exact bytes after final checked
+preparation/evaluation. These prove copied observations only. Native conformance,
+backend correctness, callback determinism and ledger acceptance are separate.
+The full suite and Valgrind include native V1–V4, mixed/sub-only batches, pointer
+shifts, deferred fee payloads, callback failures, bad budgets and iteration caps.
+Kernel/private-constructor checks and the 23rd clean-source/archive consumer run
+independently. Validation remains offline Linux x86_64.

@@ -985,4 +985,57 @@ lake exe inspectBatchCosts Examples/evaluation-transaction.cbor.hex \
 The 22nd standalone workflow takes explicit fees, stride, multiplier and execution
 prices, and reports the component breakdown. Declared budgets are priced without
 execution. Input authenticity, ledger limits, missing witnesses and acceptance are
-not established by fee inspection. Plutus balancing still requires further integration.
+not established by fee inspection. Whole-batch Plutus balancing is provided by `Building.build` below.
+
+
+## Complete unsigned transaction building
+
+`Building.build` integrates native fee/change/collateral balancing with deferred
+redeemer preparation and checked whole-batch evaluation. Supply a `Building.Request`
+containing the original `Balancing.Request`, a separate collateral pool, explicit
+slot mapping, and one `Building.Level` per top/subtransaction. Each level provides
+its commitment language views, complete redeemer recipes and any additional key
+hashes. Protocol execution models and caps come from the full parameter snapshot.
+
+Recipes identify spending inputs, mint policies, certificates, reward accounts,
+voters, proposals or script guards. Their pointers are resolved against each draft;
+callbacks receive an immutable enclosing batch, local native projection and ordered
+resolved inputs. They must be deterministic and have no external effects. Every
+recipe replaces its level's redeemer set; spend targets must be mandatory inputs
+of that level. Script witnesses/datums and other body fields remain explicit typed
+construction inputs. Required top-level guard membership is checked before building.
+
+Each round uses the actual native balancer with declared budgets, resolves all
+payloads, evaluates every level against the same batch snapshot, and recomputes all
+commitments. Success requires the resulting bytes to equal the balanced draft.
+This also supports batches where only subtransactions contain Plutus. Evaluators
+and top-level selectors are replaceable; native collateral selection uses its
+largest-first implementation over the explicit dedicated pool. Errors propagate
+without trying another backend. No signatures may be present anywhere.
+
+Final checks cover original intent/outputs/input retention, native batch accounting,
+fees, output/transaction size, global execution caps, and collateral conservation,
+percentage, address and count. Per-level key estimates include native discovery,
+all native-script signature alternatives and application keys. Extra witness slots
+conservatively cover subtransaction framing. These are size estimates, not proof
+of script satisfaction, complete authorization or final signed size.
+
+The builder caps rounds (default 16, maximum 64), evaluator calls (default 256,
+maximum 4096), native selection iterations, serialized bytes and arithmetic.
+Collateral must use Shelley key payment credentials, be disjoint from the ordinary
+pool, and have no more candidates than `maxCollateralInputs`. Its return uses the
+change address. Selected inputs and the fee floor are retained between rounds;
+prior change/collateral are rebuilt. Nonconvergent callbacks/budgets fail explicitly.
+Byron pricing, network/era acceptance, chain-state freshness and wallet signing
+remain separate work.
+
+The 23rd standalone example runs a spending-script payment with explicit synthetic
+protocol-12 parameters and supplied execution models:
+
+```sh
+lake exe buildScriptPayment Examples/evaluation-transaction.cbor.hex \
+  Examples/evaluation-cost-models.cbor.hex Examples/evaluation-utxo.cbor.hex \
+  Examples/contextual-fee-utxo.cbor.hex CHANGE_ADDRESS 2000000
+```
+
+It prints stable unsigned bytes, fees and collateral; it does not sign or submit.

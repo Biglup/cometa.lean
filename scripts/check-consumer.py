@@ -66,6 +66,7 @@ def verify(source: Path, consumer: Path) -> None:
     shutil.copyfile(source / "Examples/PrepareRedeemers.lean", consumer / "PreparationMain.lean")
     shutil.copyfile(source / "Examples/BalancePayment.lean", consumer / "BalancingMain.lean")
     shutil.copyfile(source / "Examples/InspectBatchCosts.lean", consumer / "BatchCostsMain.lean")
+    shutil.copyfile(source / "Examples/BuildScriptPayment.lean", consumer / "BuildingMain.lean")
     (consumer / "lakefile.lean").write_text(
         "import Lake\nopen Lake DSL\npackage consumer\n"
         f"require cometa from {json.dumps(str(source))}\n"
@@ -90,6 +91,7 @@ def verify(source: Path, consumer: Path) -> None:
         "lean_exe prepareRedeemers where\n  root := `PreparationMain\n"
         "lean_exe balancePayment where\n  root := `BalancingMain\n"
         "lean_exe inspectBatchCosts where\n  root := `BatchCostsMain\n"
+        "lean_exe buildScriptPayment where\n  root := `BuildingMain\n"
         "lean_exe inspectTransactionCosts where\n  root := `CostsMain\n", encoding="utf-8")
     address = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
     subprocess.run(["lake", "exe", "inspect", address, "2000000"], cwd=consumer, check=True)
@@ -159,6 +161,12 @@ def verify(source: Path, consumer: Path) -> None:
                     str(source / "Examples/evaluation-transaction.cbor.hex"),
                     "44", "155381", "25600", "6/5", "577/10000", "721/10000000", "15/1",
                     str(source / "Examples/evaluation-utxo.cbor.hex")], cwd=consumer, check=True)
+    subprocess.run(["lake", "exe", "buildScriptPayment",
+                    str(source / "Examples/evaluation-transaction.cbor.hex"),
+                    str(source / "Examples/evaluation-cost-models.cbor.hex"),
+                    str(source / "Examples/evaluation-utxo.cbor.hex"),
+                    str(source / "Examples/contextual-fee-utxo.cbor.hex"), address, "2000000"],
+                   cwd=consumer, check=True)
     print("Clean-source downstream consumer passed (automatic native setup)")
 
 

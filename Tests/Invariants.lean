@@ -689,3 +689,12 @@ example (request : Balancing.Request) (value : Balancing.Result request)
 #guard_msgs in
 example (value : Fee.BatchQuote) (replacement : List UTxO) : Fee.BatchQuote :=
   { value with priced := replacement }
+
+/-- error: Unknown constant `Cometa.Building.Result.mk` -/
+#guard_msgs in
+#check Building.Result.mk
+
+/-- error: invalid {...} notation, constructor for `Building.Result` is marked as private -/
+#guard_msgs in
+example (request : Building.Request) (value : Building.Result request) (replacement : Transaction) : Building.Result request :=
+  { value with transaction := replacement }
