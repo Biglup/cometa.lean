@@ -698,3 +698,29 @@ example (value : Fee.BatchQuote) (replacement : List UTxO) : Fee.BatchQuote :=
 #guard_msgs in
 example (request : Building.Request) (value : Building.Result request) (replacement : Transaction) : Building.Result request :=
   { value with transaction := replacement }
+
+-- WALLET AND SIGNER BOUNDARIES ------------------------------------------------
+
+/-- error: Unknown constant `Cometa.Wallet.mk` -/
+#guard_msgs in
+#check Wallet.mk
+
+/-- error: Unknown constant `Cometa.PublicKey.mk` -/
+#guard_msgs in
+#check PublicKey.mk
+
+/-- error: Unknown constant `Cometa.ExtendedPublicKey.mk` -/
+#guard_msgs in
+#check ExtendedPublicKey.mk
+
+/-- error: Unknown constant `Cometa.Signing.Checked.mk` -/
+#guard_msgs in
+#check Signing.Checked.mk
+
+example (request : Signing.Request) (result : Signing.Checked request) :
+    Signing.Matches (request.credentials.map Signing.Credential.keyHash)
+      (result.witnesses.witnesses.map VKeyWitness.keyHash) := result.association
+
+example (expected observed : List (Hash 28))
+    (accepted : (Signing.checkMatches expected observed).isOk = true) :
+    Signing.Matches expected observed := Signing.checkMatches_sound expected observed accepted

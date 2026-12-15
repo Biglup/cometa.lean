@@ -1039,3 +1039,46 @@ lake exe buildScriptPayment Examples/evaluation-transaction.cbor.hex \
 ```
 
 It prints stable unsigned bytes, fees and collateral; it does not sign or submit.
+
+## Encrypted wallets and checked signing
+
+`Wallet.fromEntropy` and `Wallet.fromEd25519` use the native encrypted software key
+handler. `Wallet.ofEncrypted`/`toEncrypted` exchange its encrypted binary format.
+`Wallet.accountKey` and `ExtendedPublicKey.derive` expose public BIP32 derivation;
+raw and extended Ed25519 wallets expose `Wallet.publicKey`. The storage password
+is separate from BIP39 root derivation: the pinned native entropy handler uses an
+empty BIP39 derivation password. Mnemonic parsing and key generation are not part
+of these operations.
+
+Plaintext enters through `Secret.withFile`, which reads 1–128 raw binary bytes in
+native code and wipes/revokes the buffer on success or failure. Handles captured
+outside that scope reject later operations. The application owns source files,
+permissions and deletion; this is not a promise to erase operating-system copies,
+swap or crash dumps. Native operations already in progress may finish after closure
+using temporary copies that are wiped before returning.
+
+`Signing.Signer` accepts application, hardware or external callbacks.
+`Signing.software` uses the actual native handler; `Signing.routed` combines
+backends by explicitly assigned key hashes. `Signer.run` checks exact expected key
+coverage and native Ed25519 verification against the requested body ID. The
+`Signing.Checked` result contains a proved membership relation; native cryptography
+is tested, not asserted as an axiom. Empty requests do not invoke a backend.
+
+The 24th standalone example encrypts an explicitly supplied raw Ed25519 key in a
+native wallet, signs an existing transaction and checks the expected credential:
+
+```sh
+lake exe signTransaction TRANSACTION_HEX_FILE RAW_KEY_FILE RAW_PASSWORD_FILE EXPECTED_KEY_HASH
+```
+
+The raw key file must contain 32 bytes; the password file contains 1–128 bytes
+with no newline trimming. Neither file is loaded into a Lean byte array. The
+example prints only the signed transaction. It does not infer spending authority,
+evaluate scripts or submit anything. Use `Signing.checkFee` with complete resolved
+inputs and explicit protocol parameters to check the actual signed fee and size.
+
+For contextual batches, sign subtransactions with `Signing.signSubTransaction`,
+install those signed frames into the parent, then reevaluate the final parent
+body as needed before requesting its signatures. Changing subtransaction witnesses
+can change the parent body ID. Rebuilding or rebalancing any signed body requires
+new signatures. The connected build/sign/submit workflow remains the next group.

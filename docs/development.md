@@ -25,7 +25,7 @@ also available for Linux ARM64 and macOS; availability is not a tested-platform 
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts buildScriptPayment
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts buildScriptPayment signTransaction
 lake test
 lake lean Tests/Invariants.lean
 lake env leanchecker Cometa.Plan
@@ -64,6 +64,10 @@ lake env leanchecker Cometa.Provider
 lake env leanchecker Cometa.Evaluation
 lake env leanchecker Cometa.CoinSelection
 lake env leanchecker Cometa.Accounting
+lake env leanchecker Cometa.Hash
+lake env leanchecker Cometa.Secret
+lake env leanchecker Cometa.Wallet
+lake env leanchecker Cometa.Signing
 lake env leanchecker Cometa.Signers
 lake env leanchecker Cometa.TransactionIndex
 lake env leanchecker Cometa.RedeemerPreparation
@@ -75,7 +79,7 @@ lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -1044,3 +1048,66 @@ The full suite and Valgrind include native V1–V4, mixed/sub-only batches, poin
 shifts, deferred fee payloads, callback failures, bad budgets and iteration caps.
 Kernel/private-constructor checks and the 23rd clean-source/archive consumer run
 independently. Validation remains offline Linux x86_64.
+
+## Wallet and signer ABI/lifetime audit
+
+The grouped wallet implementation audits the pinned rc.7
+`key_handlers/software_secure_key_handler.c`, `secure_key_handler.c`,
+`crypto/bip32_private_key.c`, `ed25519_private_key.c`, `bip32_public_key.c`, and the
+matching installed headers. The software factory encrypts entropy or raw/extended
+Ed25519 bytes through native EMIP-3. Private-key destructors wipe key buffers;
+handler operations wipe passphrase and decrypted entropy/key buffers before
+releasing them. BIP32 entropy derivation uses an empty BIP39 password. Path purpose,
+coin type and account are hardened by native code, while role/index are not;
+Cometa rejects indices at or above 2^31 before any cast and restricts roles to 0–5.
+
+`cbits/cometa_wallet.h` is an explicit Lake input and CI formatting target. All
+`Internal.Wallet` declarations were compared with Lean 4.36 generated C:
+borrowed objects, UInt8/Bool scalar arguments, boxed Array UInt32 elements, erased
+world parameters, object-pair results, and EIO UInt32 native errors. The native
+external secret object has no Lean references to visit. Its opaque Lean type has
+a concrete nonempty definition, not an added correctness axiom. The external
+class is registered under a C11 atomic lock, and each handle has its own lock.
+
+`Secret.withFile` acquires at most 128 raw bytes with unbuffered stdio, detects
+empty/oversized inputs, closes the file and wipes failed acquisitions. Its `finally`
+block explicitly wipes/revokes the object. Closing is idempotent and invalidates
+all aliases without freeing the handle before Lean releases its final reference.
+The external finalizer repeats revocation and frees the object as a fallback.
+Operations copy material under the handle lock and wipe fixed-size stack copies
+on every exit. Concurrent operations that copied before revocation may finish;
+operations that read after it fail. Source-file lifecycle remains application-owned.
+No memory locking, operating-system copy erasure, or crash/swap protection is claimed.
+
+The native passphrase callback has no context argument. Each synchronous operation
+pushes a thread-local pointer to its stack passphrase scope, restores the previous
+pointer on every exit and wipes the scope. No decrypted buffer, callback pointer
+or native handler survives an operation. All handler/key/hash/witness/transaction
+references are released, including partial acquisitions. Encrypted imports are
+bounded to 4096 bytes and must match an exact native deserialize/serialize
+roundtrip; importing checks framing/checksum, while later decryption authenticates
+the supplied password. Only native encrypted serialization and public data enter
+Lean-managed byte arrays.
+
+Signing calls all four actual native transaction/subtransaction × Ed25519/BIP32
+handler methods. Subtransaction attachment uses the native apply-vkey function,
+retains body caches, preserves key tagging, and compares body, auxiliary payload
+and all non-key witness bytes. Lean additionally verifies existing/incoming
+signatures, rejects conflicting keys and checks exact merged key membership.
+Custom callbacks remain ordinary scoped application dependencies: `Signer.run`
+invokes them once, propagates errors, validates exact key coverage and checks
+signatures. Routing validates all destinations before invoking a backend. There
+is no asynchronous native callback or background native handle to tear down.
+
+`Tests.Wallet` covers native encrypted roundtrips, malformed/trailing/truncated
+imports, wrong passwords, raw/extended keys, BIP32 public/private derivation
+agreement, multiple paths and routed backends, wrong paths/key hashes, missing/extra
+witnesses, body replay rejection, ordinary/nonminimal bodies, auxiliary and script
+preservation, top-level/subtransaction signatures and idempotent attachment,
+complete signed fee/size checks, explicit normal/exceptional handle revocation,
+and parallel successful/failed password scopes. Counter-generated test material
+is public synthetic data, created at runtime and removed with temporary files.
+The expected normal-key public bytes were independently checked with OpenSSL; no private key fixture is committed. Kernel checks cover
+`Hash` boolean equality, exact signer association, and private result boundaries.
+The 24th example is exercised by clean-source and release-archive consumers.
+Validation remains offline Linux x86_64; no live network or hardware device is used.

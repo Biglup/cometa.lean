@@ -15,6 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -/
 
+import Init.Data.ByteArray.Lex
 import Cometa.Hex
 
 /-! Fixed-size public hashes. A byte-length proof does not establish a preimage. -/
@@ -51,6 +52,16 @@ def toBytes (hash : Hash size) : ByteArray := hash.bytes
 def toHex (hash : Hash size) : String := Hex.ofBytes hash.bytes
 
 instance : BEq (Hash size) := ⟨fun left right => left.bytes == right.bytes⟩
+instance : LawfulBEq (Hash size) where
+  eq_of_beq := by
+    intro a b h
+    have bytes : a.bytes = b.bytes := eq_of_beq h
+    cases a
+    cases b
+    cases bytes
+    rfl
+  rfl := by intro a; exact beq_self_eq_true a.bytes
+
 instance : ToString (Hash size) := ⟨toHex⟩
 
 -- THEOREMS -------------------------------------------------------------------
