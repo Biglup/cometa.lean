@@ -69,6 +69,7 @@ def verify(source: Path, consumer: Path) -> None:
     shutil.copyfile(source / "Examples/InspectBatchCosts.lean", consumer / "BatchCostsMain.lean")
     shutil.copyfile(source / "Examples/BuildScriptPayment.lean", consumer / "BuildingMain.lean")
     shutil.copyfile(source / "Examples/SignTransaction.lean", consumer / "SigningMain.lean")
+    shutil.copyfile(source / "Examples/ConnectedPayment.lean", consumer / "ConnectedMain.lean")
     (consumer / "lakefile.lean").write_text(
         "import Lake\nopen Lake DSL\npackage consumer\n"
         f"require cometa from {json.dumps(str(source))}\n"
@@ -95,6 +96,7 @@ def verify(source: Path, consumer: Path) -> None:
         "lean_exe inspectBatchCosts where\n  root := `BatchCostsMain\n"
         "lean_exe buildScriptPayment where\n  root := `BuildingMain\n"
         "lean_exe signTransaction where\n  root := `SigningMain\n"
+        "lean_exe connectedPayment where\n  root := `ConnectedMain\n"
         "lean_exe inspectTransactionCosts where\n  root := `CostsMain\n", encoding="utf-8")
     address = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
     subprocess.run(["lake", "exe", "inspect", address, "2000000"], cwd=consumer, check=True)
@@ -104,6 +106,7 @@ def verify(source: Path, consumer: Path) -> None:
                    cwd=consumer, check=True)
     subprocess.run(["lake", "exe", "buildTransaction", str(source / "Examples/utxo.cbor.hex"),
                     address, "2000000", "170000", "100000000"], cwd=consumer, check=True)
+    subprocess.run(["lake", "exe", "connectedPayment"], cwd=consumer, check=True)
     reward = "stake_test1uqehkck0lajq8gr28t9uxnuvgcqrc6070x3k9r8048z8y5gssrtvn"
     subprocess.run(["lake", "exe", "withdrawRewards", str(source / "Examples/utxo.cbor.hex"),
                     reward, "2000000", "170000", "100000000"], cwd=consumer, check=True)

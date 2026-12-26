@@ -30,6 +30,7 @@ inductive Component where
   /-- Native alternative, scalar, two byte buffers, decimal integer, and children. -/
   | node (kind number : UInt64) (bytes extra : ByteArray) (text : String)
       (children : List Component)
+  deriving BEq
 
 -- FOREIGN IMPORTS ------------------------------------------------------------
 

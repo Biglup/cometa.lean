@@ -48,6 +48,14 @@ input_file bridgeSource where
   path := "cbits" / "cometa_lean.c"
   text := true
 
+input_file providerFactorySource where
+  path := "cbits" / "cometa_provider_factory.h"
+  text := true
+
+input_file providerPluginSource where
+  path := "cbits" / "cometa_provider_plugin.h"
+  text := true
+
 input_file walletSource where
   path := "cbits" / "cometa_wallet.h"
   text := true
@@ -129,6 +137,8 @@ target nativeLibrary _pkg : Dynlib := do
 
 target bridgeObject pkg : FilePath := do
   let source ← bridgeSource.fetch
+  let factory ← providerFactorySource.fetch
+  let plugin ← providerPluginSource.fetch
   let wallet ← walletSource.fetch
   let components ← componentSource.fetch
   let fees ← feesSource.fetch
@@ -156,6 +166,10 @@ target bridgeObject pkg : FilePath := do
     "-I", (pkg.dir / ".lake" / "native" / "include").toString]
   buildO (pkg.buildDir / "c" / "cometa_lean.o") source flags
     #["-fPIC", "-std=c11", "-Wall", "-Wextra", "-Werror"] "cc" do
+      let _ ← factory.await
+      addTrace factory.getTrace
+      let _ ← plugin.await
+      addTrace plugin.getTrace
       let _ ← wallet.await
       addTrace wallet.getTrace
       let _ ← components.await
@@ -210,7 +224,7 @@ target bridgeLibrary pkg : Dynlib := do
   let native ← nativeLibrary.fetch
   let nativeDir := (← IO.FS.realPath pkg.dir) / ".lake" / "native" / "lib"
   let library ← buildLeanSharedLib "cometa_lean" (pkg.sharedLibDir / nameToSharedLib "cometa_lean")
-    #[object] #[native] #[] #[s!"-Wl,-rpath,{nativeDir}"]
+    #[object] #[native] #[] #["-ldl", s!"-Wl,-rpath,{nativeDir}"]
     (linkDeps := true)
   -- The bridge links cardano-c itself. Consumers need that library at runtime,
   -- not as a direct link input against Lean's older Linux glibc sysroot.
@@ -226,7 +240,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Building, `Tests.Wallet, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.BatchFee, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Building, `Tests.Wallet, `Tests.Workflow, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.BatchFee, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -303,3 +317,9 @@ lean_exe buildScriptPayment where
 
 lean_exe signTransaction where
   root := `Examples.SignTransaction
+
+lean_exe hostedTests where
+  root := `Tests.Hosted
+
+lean_exe connectedPayment where
+  root := `Examples.ConnectedPayment

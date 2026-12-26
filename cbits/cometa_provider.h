@@ -258,10 +258,10 @@ cleanup:
 /* FOREIGN ENTRY POINT ******************************************************/
 /* provider_new adopts context; every object and Lean closure lives only until
  * this synchronous call completes. Object outputs are released even on failure. */
-LEAN_EXPORT lean_obj_res
-cometa_lean_provider_call(uint32_t magic, b_lean_obj_arg name, b_lean_obj_arg request, b_lean_obj_arg callback)
+/* Borrow provider/request. All native arguments and outputs are call-local. */
+static cardano_error_t
+provider_dispatch(cardano_provider_t* provider, lean_object* request, lean_object** output)
 {
-  cardano_provider_t*              provider   = NULL;
   cardano_address_t*               address    = NULL;
   cardano_reward_address_t*        reward     = NULL;
   cardano_asset_id_t*              asset      = NULL;
@@ -275,48 +275,12 @@ cometa_lean_provider_call(uint32_t magic, b_lean_obj_arg name, b_lean_obj_arg re
   cardano_plutus_data_t*           datum      = NULL;
   cardano_blake2b_hash_t*          tx_id      = NULL;
   cardano_redeemer_list_t*         redeemers  = NULL;
-  provider_context*                context    = NULL;
   lean_object*                     child[1];
-  lean_object*                     result        = NULL;
-  lean_object*                     bytes         = NULL;
-  lean_object*                     error         = NULL;
-  uint64_t                         rewards       = 0;
-  bool                             confirmed     = false;
-  cardano_error_t                  code          = CARDANO_ERROR_INVALID_ARGUMENT;
-  char                             message[1200] = "Provider.call";
-  if (lean_string_size(name) > 256)
-    goto cleanup;
-  context = calloc(1, sizeof(provider_context));
-  if (context == NULL)
-  {
-    code = CARDANO_ERROR_MEMORY_ALLOCATION_FAILED;
-    goto cleanup;
-  }
-  context->base.ref_count   = 1;
-  context->base.deallocator = provider_context_free;
-  lean_inc(callback);
-  context->callback            = callback;
-  cardano_provider_impl_t impl = { 0 };
-  memcpy(impl.name, lean_string_cstr(name), lean_string_size(name));
-  impl.network_magic                  = (cardano_network_magic_t)magic;
-  impl.context                        = &context->base;
-  impl.get_parameters                 = provider_parameters;
-  impl.get_unspent_outputs            = provider_utxos;
-  impl.get_rewards_balance            = provider_rewards;
-  impl.get_unspent_outputs_with_asset = provider_asset_utxos;
-  impl.get_unspent_output_by_nft      = provider_nft;
-  impl.resolve_unspent_outputs        = provider_resolve;
-  impl.resolve_datum                  = provider_datum;
-  impl.await_transaction_confirmation = provider_confirm;
-  impl.post_transaction_to_chain      = provider_submit;
-  impl.evaluate_transaction           = provider_evaluate;
-  code                                = cardano_provider_new(impl, &provider);
-  if (code != CARDANO_SUCCESS)
-  {
-    provider_context_free(context);
-    context = NULL;
-    goto cleanup;
-  }
+  lean_object*                     result    = NULL;
+  lean_object*                     bytes     = NULL;
+  uint64_t                         rewards   = 0;
+  bool                             confirmed = false;
+  cardano_error_t                  code      = CARDANO_SUCCESS;
   switch (FIELD_KIND(request))
   {
     case 0:
@@ -394,13 +358,6 @@ cometa_lean_provider_call(uint32_t magic, b_lean_obj_arg name, b_lean_obj_arg re
       break;
   }
 cleanup:
-  if (provider != NULL && code != CARDANO_SUCCESS)
-    snprintf(message, sizeof(message), "Provider.call: %s", cardano_provider_get_last_error(provider));
-  if (context != NULL && context->error != NULL)
-  {
-    error          = context->error;
-    context->error = NULL;
-  }
   cardano_redeemer_list_unref(&redeemers);
   cardano_blake2b_hash_unref(&tx_id);
   cardano_plutus_data_unref(&datum);
@@ -414,9 +371,67 @@ cleanup:
   cardano_asset_id_unref(&asset);
   cardano_reward_address_unref(&reward);
   cardano_address_unref(&address);
-  cardano_provider_unref(&provider);
   if (bytes != NULL)
     lean_dec(bytes);
+  if (code == CARDANO_SUCCESS)
+    *output = result;
+  else if (result != NULL)
+    lean_dec(result);
+  return code;
+}
+
+LEAN_EXPORT lean_obj_res
+cometa_lean_provider_call(uint32_t magic, b_lean_obj_arg name, b_lean_obj_arg request, b_lean_obj_arg callback)
+{
+  cardano_provider_t* provider      = NULL;
+  provider_context*   context       = NULL;
+  lean_object*        result        = NULL;
+  lean_object*        error         = NULL;
+  cardano_error_t     code          = CARDANO_ERROR_INVALID_ARGUMENT;
+  char                message[1200] = "Provider.call";
+  if (lean_string_size(name) > 256)
+    goto cleanup;
+  context = calloc(1, sizeof(provider_context));
+  if (context == NULL)
+  {
+    code = CARDANO_ERROR_MEMORY_ALLOCATION_FAILED;
+    goto cleanup;
+  }
+  context->base.ref_count   = 1;
+  context->base.deallocator = provider_context_free;
+  lean_inc(callback);
+  context->callback            = callback;
+  cardano_provider_impl_t impl = { 0 };
+  memcpy(impl.name, lean_string_cstr(name), lean_string_size(name));
+  impl.network_magic                  = (cardano_network_magic_t)magic;
+  impl.context                        = &context->base;
+  impl.get_parameters                 = provider_parameters;
+  impl.get_unspent_outputs            = provider_utxos;
+  impl.get_rewards_balance            = provider_rewards;
+  impl.get_unspent_outputs_with_asset = provider_asset_utxos;
+  impl.get_unspent_output_by_nft      = provider_nft;
+  impl.resolve_unspent_outputs        = provider_resolve;
+  impl.resolve_datum                  = provider_datum;
+  impl.await_transaction_confirmation = provider_confirm;
+  impl.post_transaction_to_chain      = provider_submit;
+  impl.evaluate_transaction           = provider_evaluate;
+  code                                = cardano_provider_new(impl, &provider);
+  if (code != CARDANO_SUCCESS)
+  {
+    provider_context_free(context);
+    context = NULL;
+    goto cleanup;
+  }
+  code = provider_dispatch(provider, request, &result);
+cleanup:
+  if (provider != NULL && code != CARDANO_SUCCESS)
+    snprintf(message, sizeof(message), "Provider.call: %s", cardano_provider_get_last_error(provider));
+  if (context != NULL && context->error != NULL)
+  {
+    error          = context->error;
+    context->error = NULL;
+  }
+  cardano_provider_unref(&provider);
   if (error != NULL)
   {
     if (result != NULL)
