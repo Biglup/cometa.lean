@@ -224,7 +224,7 @@ target bridgeLibrary pkg : Dynlib := do
   let native ← nativeLibrary.fetch
   let nativeDir := (← IO.FS.realPath pkg.dir) / ".lake" / "native" / "lib"
   let library ← buildLeanSharedLib "cometa_lean" (pkg.sharedLibDir / nameToSharedLib "cometa_lean")
-    #[object] #[native] #[] #[s!"-Wl,-rpath,{nativeDir}"]
+    #[object] #[native] #[] #["-ldl", s!"-Wl,-rpath,{nativeDir}"]
     (linkDeps := true)
   -- The bridge links cardano-c itself. Consumers need that library at runtime,
   -- not as a direct link input against Lean's older Linux glibc sysroot.
