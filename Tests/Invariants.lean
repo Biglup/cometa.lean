@@ -743,3 +743,8 @@ example (value : Workflow.Ready) (replacement : Transaction) : Workflow.Ready :=
 example (declared observed : Redeemers)
     (accepted : (Workflow.checkDeclared declared observed).isOk = true) :
     Workflow.WithinDeclared declared observed := Workflow.checkDeclared_sound declared observed accepted
+
+-- NATIVE POINTER BOUNDS -------------------------------------------------------
+
+example (pointer : StakePointer) (accepted : pointer.checkNative.isOk = true) :
+    pointer.FitsNative := StakePointer.checkNative_sound pointer accepted

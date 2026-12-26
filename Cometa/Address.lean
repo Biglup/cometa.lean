@@ -41,20 +41,25 @@ namespace Address
 
 /-- Parse a Bech32 or Base58 address. Empty text and embedded NULs are rejected.
 Native errors retain their numeric code; no input text is included in diagnostics.
+Reject native normalization that changes the encoding; uppercase Bech32 is allowed.
 -/
 def ofString (text : String) : EIO Error Address := do
   if text.isEmpty || text.contains (Char.ofNat 0) then
     throw (.invalidInput "Address text must be nonempty and contain no NUL bytes")
 
   let (bytes, display) ← (Internal.addressFromText text).adapt (.native "Address.ofString")
+  unless text == display || ((display.startsWith "addr" || display.startsWith "stake") && text.toLower == display) do
+    throw (.invalidInput "Native address parsing changed the supplied encoding")
   return ⟨bytes, display⟩
 
-/-- Parse serialized address bytes. Empty or malformed input is rejected. -/
+/-- Parse serialized address bytes. Empty/malformed input and native normalization
+that changes the supplied bytes are rejected, including truncated pointer fields. -/
 def ofBytes (bytes : ByteArray) : EIO Error Address := do
   if bytes.isEmpty then
     throw (.invalidInput "Address bytes must be nonempty")
 
   let (encoded, display) ← (Internal.addressFromBytes bytes).adapt (.native "Address.ofBytes")
+  unless encoded == bytes do throw (.invalidInput "Native address parsing changed the supplied bytes")
   return ⟨encoded, display⟩
 
 /-- Serialized address bytes. The result has ordinary immutable value semantics. -/

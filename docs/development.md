@@ -25,9 +25,14 @@ availability is not a tested-platform claim.
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts buildScriptPayment signTransaction connectedPayment hostedTests
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts buildScriptPayment signTransaction connectedPayment nativeWorkflow hostedTests
 lake test
 lake lean Tests/Invariants.lean
+lake env leanchecker Cometa.Address
+lake env leanchecker Cometa.AddressConstruction
+lake env leanchecker Cometa.IpText
+lake env leanchecker Cometa.ScriptParameters
+lake env leanchecker Cometa.NativeEncoding
 lake env leanchecker Cometa.Plan
 lake env leanchecker Cometa.TransactionId
 lake env leanchecker Cometa.Value
@@ -82,7 +87,7 @@ lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h cbits/cometa_provider_factory.h cbits/cometa_provider_plugin.h providers/*.h providers/*.c providers/*.inc
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_primitives.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h cbits/cometa_provider_factory.h cbits/cometa_provider_plugin.h providers/*.h providers/*.c providers/*.inc
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -250,8 +255,9 @@ consumer test, including from the release source archive.
 
 The ordinary caller workflow is parse address, validate amount and destination,
 construct a plan, inspect its payments. Proofs establish accounting and composition
-laws for that model only. Wallet unlocking, signing, providers, balancing, and
-submission are not yet implemented and are not represented by placeholder APIs.
+laws for that model only. Wallets, signing, providers, balancing and connected delivery are implemented
+in the later workflows documented below. The plan model alone proves none of
+those native or network behaviors.
 
 ## Native component adapter audit
 
@@ -1176,3 +1182,52 @@ after signing; a larger required budget fails. Preflight compares exact copied
 protocol fields and selected output bytes before attempting delivery. Submission
 and confirmation uncertainty are distinct, and neither path retries. Pure budget
 soundness/private-constructor checks are independent from native conformance.
+
+
+## Native address, parameter and encoding audit
+
+`Internal.Primitives` uses one UInt8 operation discriminator and one borrowed
+`Component`; Lean 4.36 generated C erases the world parameter and returns the
+ordinary EIO UInt32 result. `cbits/cometa_primitives.h` is a tracked build input,
+included while the shared field/cleanup macros remain defined. No native handle
+escapes. Address conversions allocate independent address objects; credentials,
+Byron roots, transaction components and list elements acquire references. Every
+acquisition is released on success/error, and reused element locals are reset
+after unref. Borrowed buffers are copied before releasing their owners.
+
+The audit uses the same pinned rc.7 source: address implementations and
+`address/internals/pointer_addr_pack.c`, IPv4/IPv6 codecs,
+`uplc/tx/uplc_apply_params.c`, transaction/auxiliary/redeemer codecs and CBOR writer.
+The pointer public struct is UInt64 but its internal variable-length codec uses
+UInt32. Public construction checks a proved width predicate; direct address
+imports compare native serialization with the source to reject truncation or
+normalization. Other native parent parsers can normalize before exposing an
+address; this change is not a universal repair of that upstream codec.
+IPv6's native parser requires eight groups of four hexadecimal digits.
+
+Parameter application owns the native parameter list and output buffer. The
+native function owns/frees its temporary arena on all paths and returns a copied
+buffer outside that arena. Cometa bounds input/output bytes and parameter count;
+this is not a promise about maximum internal arena allocation. The independent
+expected byte vectors are from the Apache-2.0 native binding corpus
+`lib/tests/vectors/bindings/v1/primitives.json` at the pinned revision, operation
+`apply_params`. Tests cover each declared Plutus version without asserting script
+execution validity.
+
+Encoding conversion uses the native writer for outer containers and the native
+component serializers for payloads. Definite containers must not call native
+`write_end_array/map`: those functions emit an indefinite break marker. Body,
+witness and auxiliary caches survive transaction reframing. Tagged auxiliary
+conversion clears only the private parsed auxiliary cache. Redeemer conversion
+copies purpose/index and retains native data/unit encodings. Public operations
+reparse and compare observed payloads; auxiliary/redeemer commitment changes
+require caller reconstruction before signing. Frame changes require final size
+and fee checks even when existing signatures remain valid.
+
+`Tests.Primitives` adds literal address/frame/container/IP vectors, independent
+parameter vectors, native bounds and error paths. `Tests.Wallet` verifies signed
+frames after conversion. `Tests.Invariants` checks width-validator soundness;
+this does not prove C serialization. The 26th clean-source/archive consumer runs
+`NativeWorkflow`. Mac OrbStack Linux arm64 validation includes kernel checks,
+Valgrind, packaging, optional hosted loopback fixtures and generated documentation;
+GitHub CI repeats the supported Linux x86_64 checks. No live submission is tested.

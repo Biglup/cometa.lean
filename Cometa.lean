@@ -15,6 +15,10 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -/
 
+import Cometa.AddressConstruction
+import Cometa.NativeEncoding
+import Cometa.ScriptParameters
+import Cometa.IpText
 import Cometa.Error
 import Cometa.Lovelace
 import Cometa.Address

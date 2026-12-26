@@ -38,16 +38,14 @@ Native Cardano transaction construction and inspection for Lean 4.
 The native adapter uses cardano-c **2.0.0-rc.7**; the toolchain is pinned to
 **Lean 4.36.0**.
 
-The API constructs multi-asset outputs, native and versioned Plutus scripts, and
-Plutus data. It now constructs checked input sets, UTxOs, core transaction bodies,
-reward accounts, withdrawal maps, metadata, auxiliary data, and unsigned transactions
-through cardano-c. Staking/delegation, DRep and committee certificates and governance
-voting now have typed construction and native purpose-index lookup. Wallets, remaining advanced body
-APIs, balancing, wallet signing, and submission are still being implemented.
-Complete typed witness sets support key/bootstrap signatures, native/Plutus scripts,
-datums and all seven redeemer purposes. Native script-data commitments and checked
-assembly are available; externally supplied signatures can be verified. Proofs describe the Lean models and
-checked results; they do not verify all cardano-c or ledger execution.
+The API constructs typed ledger components, complete witnesses and contextual
+transaction batches through cardano-c. Whole-batch building, encrypted wallets,
+replaceable signers and bounded Blockfrost workflows support preparation, signing,
+submission and confirmation. Native address factories, Plutus parameter application
+and explicit historical encodings are also available. See the
+[coverage ledger](docs/api-coverage.md) for the remaining parity gaps and limits.
+Proofs describe Lean models and checked observations; they do not verify all
+cardano-c behavior or establish ledger acceptance.
 
 ## Build
 
@@ -84,9 +82,9 @@ independent-consumer checks, memory checks, and API documentation generation.
 | [BuildMetadataTransaction.lean](Examples/BuildMetadataTransaction.lean) | Build labeled metadata, commit its native hash, and attach the exact payload to an unsigned transaction. |
 | [WithdrawRewards.lean](Examples/WithdrawRewards.lean) | Add a reward withdrawal to a supplied UTxO and return the combined value, less an explicit fee, in an unsigned transaction. |
 
-All are complete single-file programs. Build examples produce unsigned transactions;
-the witness example verifies and attaches supplied signatures. Wallet signing and
-submission are not yet implemented.
+All are complete single-file programs. Construction examples produce unsigned
+transactions; signing and connected workflows appear below. No example output
+implies network submission unless its explicit delivery operation succeeds.
 
 ### Inspect an address
 
@@ -1130,3 +1128,21 @@ The optional backend is tested on loopback HTTP, not a live Blockfrost account.
 lake build hostedTests
 python3 scripts/check-hosted.py
 ```
+
+
+### Native addresses, parameters and encoding choices
+
+[NativeWorkflow.lean](Examples/NativeWorkflow.lean) applies a Plutus parameter,
+constructs a script enterprise address, attaches a reference script and historical
+auxiliary data, then selects block framing:
+
+```sh
+lake exe nativeWorkflow
+```
+
+This synthetic transaction is unsigned and unfunded. `Address.create/inspect`
+cover base, enterprise, pointer, reward and public Byron fields. Relay IP text
+uses `IPv4/IPv6.ofString/toString`; native IPv6 requires expanded text.
+`Script.applyParameters` transforms program syntax. `Transaction.withFrame`,
+`AuxiliaryData.withEncoding` and `Redeemers.withEncoding` select explicit encodings;
+recheck final fees and rebuild changed commitments before signing.

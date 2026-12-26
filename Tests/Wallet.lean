@@ -71,6 +71,10 @@ private def ed25519 : IO Unit := withFile (material 32) fun keyFile =>
       let signed ← Signing.signTransaction signer tx [credential]
       check (signed.id == tx.id && (← signed.body).toCbor == (← tx.body).toCbor) "signed body identity"
       check ((← signed.keyWitnesses).map (·.identities) == some result.witnesses.identities) "signed keys"
+      for frame in [TransactionFrame.shelley, .mempool, .block] do
+        let framed ← signed.withFrame frame
+        let some kept ← framed.keyWitnesses | throw (.invalidInput "framing lost signatures")
+        check (← kept.verifyTransaction framed.id) "framing invalidated a native signature"
       check ((← signed.addKeyWitnesses result.witnesses).toCbor == signed.toCbor) "idempotent signature attachment"
       let empty ← VKeyWitnessSet.ofList []
       reject ((Signing.Signer.mk fun _ => pure empty).run request) "missing signature accepted"
