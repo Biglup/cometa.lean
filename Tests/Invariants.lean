@@ -748,3 +748,7 @@ example (declared observed : Redeemers)
 
 example (pointer : StakePointer) (accepted : pointer.checkNative.isOk = true) :
     pointer.FitsNative := StakePointer.checkNative_sound pointer accepted
+
+-- RECOVERY SIZE BOUNDS -------------------------------------------------------
+example (size : EntropySize) :
+    16 ≤ size.byteLength ∧ size.byteLength ≤ 32 ∧ size.byteLength % 4 = 0 := size.valid

@@ -25,9 +25,10 @@ availability is not a tested-platform claim.
 Windows packaging has not been implemented.
 
 ```sh
-lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts buildScriptPayment signTransaction connectedPayment nativeWorkflow hostedTests
+lake build cometaTests inspectAddress inspectTransaction buildOutput buildTransaction withdrawRewards buildMetadataTransaction attachKeyWitnesses attachScriptWitnesses buildPlutusTransaction attachBootstrapWitnesses buildGovernanceTransaction buildPoolRegistration buildProposalTransaction inspectTransactionCosts buildContextualTransaction selectTransactionInputs evaluateTransaction resolveTransactionContext inspectTransactionBalance prepareRedeemers balancePayment inspectBatchCosts buildScriptPayment signTransaction connectedPayment nativeWorkflow recoverWallet hostedTests
 lake test
 lake lean Tests/Invariants.lean
+lake env leanchecker Cometa.Recovery
 lake env leanchecker Cometa.Address
 lake env leanchecker Cometa.AddressConstruction
 lake env leanchecker Cometa.IpText
@@ -87,7 +88,7 @@ lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_primitives.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h cbits/cometa_provider_factory.h cbits/cometa_provider_plugin.h providers/*.h providers/*.c providers/*.inc
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_primitives.h cbits/cometa_recovery.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h cbits/cometa_provider_factory.h cbits/cometa_provider_plugin.h providers/*.h providers/*.c providers/*.inc
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -1231,3 +1232,53 @@ this does not prove C serialization. The 26th clean-source/archive consumer runs
 `NativeWorkflow`. Mac OrbStack Linux arm64 validation includes kernel checks,
 Valgrind, packaging, optional hosted loopback fixtures and generated documentation;
 GitHub CI repeats the supported Linux x86_64 checks. No live submission is tested.
+
+
+## Scoped recovery and OS file boundary audit
+
+`cbits/cometa_recovery.h` follows the existing wallet header so it can reuse the
+native external secret class, copy lock, wipe and revocation helpers. It is an
+explicit Lake source dependency and CI formatting target. Lean 4.36 generated C
+confirms a UInt8 entropy length, a borrowed path for import, and borrowed secret
+and path plus UInt8 Bool for export; all return EIO UInt32 with no world argument.
+No native or file handle escapes an operation, and no plaintext is copied into
+Lean-managed strings or byte arrays by the production API.
+
+Linux generation uses `getrandom` with flags zero, retries EINTR/short reads and
+fails without a weaker fallback. The macOS branch uses `arc4random_buf`; it is not
+covered by Linux arm64 validation. Generation publishes the external handle only
+after all requested bytes are acquired. Both normal and exceptional callbacks
+revoke aliases through the existing `finally` cleanup; finalization is fallback.
+A concurrent operation that already copied the buffer can finish after revocation.
+
+The pinned `lib/src/bip39/bip39.c` and installed `cardano/bip39.h` define the English
+mnemonic conversion boundary. Export borrows pointers to the static wordlist; it
+never frees those pointers. Import may write partial entropy before returning a
+checksum error, so the adapter wipes failed storage. Adapter phrase buffers,
+secret copies and pointer arrays are wiped on every exit. Native conversion itself
+does not wipe all its stack entropy/bitstream/hash copies; this upstream limitation
+is documented rather than presenting adapter cleanup as complete erasure.
+
+Mnemonic import opens with close-on-exec and nonblocking flags, verifies a regular
+file, and bounds reads to 257 bytes to detect growth beyond the 256-byte contract.
+It rejects embedded NUL, non-ASCII/lowercase tokens, overlong words and too many
+words before calling the native vocabulary/checksum validator. ASCII whitespace
+is tokenization only, not a parallel BIP39 codec. File sizes/contents can race; the
+bounded read and native validation determine the observed import.
+
+Export copies a live secret under its lock, validates/converts before creating the
+file, then uses O_CREAT|O_EXCL|O_CLOEXEC with 0600 permissions. Existing symlinks and
+files fail without modification. Partial writes and EINTR are handled; fsync and
+close errors fail the operation. A partial file is deliberately retained on error,
+since unlinking a pathname could delete a concurrently replaced object. No secure
+deletion, directory fsync, parent-directory trust or crash-durability claim is made.
+POSIX feature declarations precede all includes; supported native macOS remains
+an availability claim pending platform validation.
+
+`Tests.Recovery` covers all sizes, native public-vector expectations from
+`lib/tests/bip39.cpp` at the pinned Apache-2.0 revision, malformed input, regular-file
+bounds, existing files/symlinks, permissions, native errors, alias revocation after
+success/exception, generation/recovery public-key equality and restored signing.
+`EntropySize.valid` proves only the finite size predicate. The 27th consumer runs
+from clean source and release archives. All heavy local checks run on Mac OrbStack
+Linux arm64, with separate Linux x86_64 GitHub CI; no live wallet or chain is used.
