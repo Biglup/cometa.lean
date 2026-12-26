@@ -2360,6 +2360,8 @@ cometa_lean_component_decode(uint8_t family, b_lean_obj_arg bytes)
   return native_error(code);
 }
 
+#include "cometa_primitives.h"
+
 #undef TRY
 #undef FIELD_BYTES
 #undef FIELD_EXTRA

@@ -19,10 +19,10 @@ limitations under the License.
 
 ## Scope and baseline
 
-Full transaction-building parity is the target. Lean provides typed outputs, core
-transaction bodies, reward withdrawals, metadata/auxiliary data and unsigned assembly, but
-complete transaction assembly and workflow dependencies remain open. Every remaining
-row below is a required implementation area, not an optional example backlog.
+Full transaction-building parity is the target. Lean now includes typed ledger
+components, whole-batch building, wallets/signing and connected provider workflows.
+The matrix and evidence below distinguish implemented capabilities from remaining
+native, service-era and workflow gaps. Those gaps remain required scope.
 
 The audit baseline is cardano-c `a6f659d780f17b60ebafa170af919cca8173df09`
 (2.0.0-rc.7). Reference binding checkouts reviewed for this plan:
@@ -43,18 +43,18 @@ audit. Reconcile the baseline whenever upstream changes.
 
 | Area | Required public capabilities | Current Lean coverage |
 | --- | --- | --- |
-| Primitive values | Addresses/credentials and their construction, networks, hashes, transaction IDs, asset IDs/names, bounded coin/asset quantities, rationals and slots | Address parsing, native key/script reward-account construction, fixed-size hashes, transaction/policy/asset IDs and names; other primitive families remain open |
+| Primitive values | Addresses/credentials and their construction, networks, hashes, transaction IDs, asset IDs/names, bounded coin/asset quantities, rationals and slots | Native base/enterprise/pointer/reward/Byron construction and inspection, relay IP text, fixed-size hashes, transaction/policy/asset IDs, quantities and rationals; pointer width and Byron derivation limits documented below |
 | Values and outputs | Multi-asset values, complete outputs, datum hashes/inline datums, reference scripts, exact encodings where required | Signed bundles, output/mint encoding, typed map/legacy output construction, all datum forms and reference scripts; semantic decoding implemented |
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
 | Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native construction and getters for all pinned body keys 0–9, 11, 13–27 |
-| Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding and native transaction evaluation implemented; standalone VM operations remain open |
+| Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding, native parameter application and transaction evaluation implemented; standalone VM operations remain open |
 | Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; native draft lookups, spending reassociation and deferred payload hooks implemented; entity-based reassociation for all seven purposes is integrated in `Building`; native encrypted wallets, public derivation and checked top-level/subtransaction signing implemented |
-| Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
+| Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; explicit metadata/pair/tagged encoding selection implemented; native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; Blockfrost acquisition for protocol 9–10 implemented; broader protocol/era service rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; whole-batch preparation/evaluation convergence and per-level deferred hooks are implemented in `Building` |
-| Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
+| Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit Shelley/mempool/block frame selection implemented |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native balancing plus whole-batch Plutus/collateral building and conservative per-level key estimates implemented; Byron estimates, authorization completeness and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Native encrypted entropy/raw/extended Ed25519 wallets, BIP32 public derivation, all native transaction/subtransaction signing paths, replaceable/routed signers and explicitly scoped revocable secret buffers implemented; mnemonic/key generation and Byron-specific paths remain parity work |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; scoped external native factories, optional bounded Blockfrost queries/submission/confirmation and connected preparation/signing/delivery implemented; Blockfrost remote evaluation and broader service-era support remain open |
@@ -74,11 +74,11 @@ This is a construction slice, not closure of the full component-API rows.
 
 | Feature / native or schema boundary | Public Lean API | Evidence and remaining scope |
 | --- | --- | --- |
-| 28-byte policy hashes; 0–32-byte names | `Hash`, `PolicyId`, `AssetName`, `AssetId` | Length proofs; binary/UTF-8 boundary tests; credential roles and address construction remain open |
+| 28-byte policy hashes; 0–32-byte names | `Hash`, `PolicyId`, `AssetName`, `AssetId` | Length proofs; binary/UTF-8 boundary tests; typed credentials and address construction are implemented |
 | Coin/multi-asset value and mint maps; `cardano_value_new/from_cbor/to_cbor` and `cardano_multi_asset_new/from_cbor/to_cbor` | `Value.ofList`, `quantity`, arithmetic, `checkOutput`, `toOutputCbor`, `toMintCbor` | Aggregation/zero removal, signed limits, canonical policy/name ordering, native output and mint parsing; `quantity_add` and `checkOutput_sound`; native output/mint semantic decoding and checked getter snapshots |
 | Output arrays/maps and datum tags 0/1; `cardano_transaction_output_from_cbor` / `to_cbor` | `Output.create`, `toCbor`, `toLegacyCbor`, `toNativeCbor`, `checkNativeEncoding` | Full rich-output fixture, legacy conversion, all datum/reference combinations, truncation/trailing failures; output quantity/payment-header proofs and a checked native-result equality; `Output.ofCbor` and exact `EncodedOutput` imports |
 | Native script kinds 0–6 (including require guard); native variant constructors/getters; `cardano_script_from_cbor` / `get_hash` | `NativeScript` and `Script.ofNative` | All constructors, nested scripts, 64-bit threshold/slot boundaries, independent signature-script hash; semantic decoding and exact imported script hashes |
-| Script language tags 1–4 | `PlutusVersion`, `Script.ofPlutus`, `view`, `toCbor`, `hash` | Independent language-discriminated hashes and reference-output round trips for every version; semantic decoding implemented; program execution and parameter application remain open |
+| Script language tags 1–4 | `PlutusVersion`, `Script.ofPlutus`, `view`, `toCbor`, `hash` | Independent language-discriminated hashes and reference-output round trips for every version; semantic decoding implemented; native transaction evaluation and parameter application are implemented; standalone VM operations remain open |
 | Plutus constructors 121–127 / 1280–1400 / 102; maps/lists/integers/bytes; `cardano_plutus_data_new_*`, `from_cbor`, `to_cbor`, typed getters and `cardano_blake2b_compute_hash` | `PlutusData.toCbor`, `EncodedPlutusData.ofData`, `ofCbor`, `toCbor`, `hash` | Independent vectors, arbitrary signed bignums, 64-byte chunks, preserved nonminimal identity, malformed imports; `PlutusData.ofCbor` and `EncodedPlutusData.toData` semantic views |
 
 ### Native transaction construction
@@ -119,8 +119,8 @@ fee or script execution is established by these offline checks.
 | `cardano_transaction_new/get_auxiliary_data` with native body/auxiliary caches | `Transaction.withAuxiliaryData/auxiliaryData`, `AuxiliaryData.checkCommitment` | Reject missing/wrong commitments; verify observed body ID and payload bytes; exact historical/nonminimal vectors; `checkCommitment_sound` proves checked equality, not native hashing correctness |
 
 New auxiliary objects use the pinned writer's tag-259 map. Metadata-only and
-historical array forms can be imported and retained; typed selection of historical
-output encodings remains open. The pinned parser also accepts a one-element
+historical array forms can be imported and retained; `AuxiliaryData.withEncoding`
+selects bare metadata, definite historical pairs or tagged maps. The pinned parser also accepts a one-element
 historical array and rejects the indefinite two-element historical array. Tests
 record these native behaviors without claiming ledger validity. Resolving that
 native parse limitation remains part of full encoding parity.
@@ -193,7 +193,7 @@ The native output writer only emits maps; the explicit legacy adapter uses the
 native CBOR writer plus native value serialization for its array representation.
 
 These checks are offline Linux x86_64 checks. There is no network/era activation
-or script-execution claim. Provider and evaluator interfaces/adapters are implemented below; hosted-service integration remains open. Coin-selector factories and scoped
+or script-execution claim. Provider and evaluator interfaces/adapters are implemented below; bounded Blockfrost integration is implemented below. Coin-selector factories and scoped
 custom callback adaptation now implement the selection contract below. Codec tests
 alone are not counted as proof of backend behavior.
 
@@ -314,19 +314,20 @@ wallet signing and ledger acceptance remain separate.
 | --- | --- | --- |
 | Bootstrap constructors/codecs/getters and native Ed25519 verifier | `BootstrapWitness`, `BootstrapWitnessSet`, `verifyTransaction` | Checked 32/64/32-byte key/signature/chain lengths; public signature fixture; Byron identity includes key, chain code and attributes; duplicate/conflict rejection; attributes remain opaque |
 | Native datum-set reader/writer/add/getters | `DatumSet` | Native datum bytes/hashes retained, unique hashes, tagged/untagged sets and exact original container bytes |
-| Native redeemer/ex-unit constructors, list/map reader and map writer | `RedeemerTag`, `ExUnits`, `Redeemer`, `Redeemers` | All seven purposes; full UInt64 pointers/budgets; duplicate purpose/index rejection; cached legacy lists; explicit budget reconstruction |
+| Native redeemer/ex-unit constructors, list/map reader and map writer | `RedeemerTag`, `ExUnits`, `Redeemer`, `Redeemers` | All seven purposes; UInt32 construction indices and UInt64 budgets; cached wider imported indices; duplicate purpose/index rejection; cached legacy lists; explicit budget reconstruction |
 | Native cost-model constructors/map codecs/language views | `CostModels.ofList/ofCbor/select` | All four languages, signed Int64 bounds, 2048-element native bound, duplicate language rejection, unknown imported IDs retained but rejected for hashing; models are caller supplied |
 | `cardano_compute_script_data_hash` | `WitnessSet.scriptDataHash/checkCommitment` | Independent empty-view/V1/V4/datum-only/cached-legacy preimages; absent hash for empty script data; exact observed commitment equality |
 | Complete witness-set constructors/getters/setters and transaction constructor | `WitnessSet.create/ofCbor/merge`, `Transaction.withWitnesses/witnesses/body/replaceWitnesses` | All nine fields together; native payload/commitment checks, full-content merge validator with kernel-checked soundness; no body rewrite on replacement |
-| `cardano_transaction_find_redeemer_index` | `Transaction.redeemerIndex` | Native canonical pointer position and missing-pointer errors; certificate/voter purpose lookup is now implemented; proposal lookup is implemented; contextual mappings remain open |
+| `cardano_transaction_find_redeemer_index` | `Transaction.redeemerIndex` | Native canonical pointer position and missing-pointer errors; certificate/voter purpose lookup is now implemented; proposal lookup is implemented; contextual mappings are implemented in `Building` |
 
 This closes typed construction/inspection for the pinned witness families, not the
-remaining transaction-building scope. Explicit historical transaction-frame and
-legacy redeemer-output selection remain open; imported encodings remain retained.
+remaining transaction-building scope. `Transaction.withFrame` and
+`Redeemers.withEncoding` provide explicit frame/container selection; imported bytes
+remain retained.
 Cryptographic verification does not prove Byron address association, completeness
 or spending authority. Evaluation, protocol budget limits, script-data language
-selection, automatic non-spending pointer assignment, wallet signing and full fee/balance logic
-remain separate contextual work. `WitnessSet.merge` deliberately reconstructs sets;
+selection, automatic pointer assignment, wallet signing and fee/balance logic
+are implemented in the corresponding modules below. `WitnessSet.merge` deliberately reconstructs sets;
 recompute commitments before signing. Checked replacement rejects any hash change.
 
 ## Certificate and governance voting evidence
@@ -368,15 +369,15 @@ or construction. Empty per-voter
 maps are rejected because native parsing drops them. Empty outer voting maps remain
 supported. Anchors reject embedded NULs before the native parser can truncate URLs.
 
-Remaining ledger work includes contextual purpose mappings, batch accounting,
-automatic builders and explicit historical frame selection.
+Contextual purpose mappings, batch accounting, automatic builders and explicit
+historical frame selection are implemented in the corresponding sections below.
 
 ## Pool and MIR implementation evidence
 
 | Native boundary | Public Lean API | Evidence and limits |
 | --- | --- | --- |
 | `cardano_unit_interval_new/from_cbor/to_cbor`, numerator/denominator getters | `UnitInterval.ofFraction/ofCbor/toCbor` | Positive denominator and numerator ≤ denominator proofs, rational-tag vector, non-reduced fractions; C accepts invalid margins, so Lean validates both creation and import |
-| `cardano_ipv4_new`, `cardano_ipv6_new` and byte getters in relay construction | `IPv4.ofBytes`, `IPv6.ofBytes`, `bytes` | 4/16-byte width proofs, both families and absence; standalone native IP text conversion remains unbound |
+| `cardano_ipv4_new`, `cardano_ipv6_new` and byte getters in relay construction | `IPv4.ofBytes`, `IPv6.ofBytes`, `bytes` | 4/16-byte width proofs, both families and absence; native `ofString`/`toString` implemented; IPv6 requires expanded eight-group text |
 | All three relay variant constructors, envelope and getters | `RelayView`, `Relay.create/ofCbor/toCbor` | Optional ports including zero/65535, IPv4/IPv6/both/neither, DNS host/service variants, UTF-8/NUL and byte bounds, malformed nested cleanup |
 | `cardano_relays_new/add/get/from_cbor/to_cbor` | `Relays.ofList/ofCbor/toCbor` | Ordered list, duplicate endpoints retained, all alternatives together |
 | `cardano_pool_metadata_new/from_cbor/to_cbor` and URL/hash getters | `PoolMetadata.create/ofCbor/toCbor` | 0–128-byte native URL range, checked 32-byte content hash, no remote hash verification; embedded NUL rejected before native truncation |
@@ -484,8 +485,8 @@ The empty neutral nonce avoids the pinned buffer writer's zero-capacity realloc
 path. These guards do not replace native production serialization or parsing.
 
 `BuildProposalTransaction` is the thirteenth clean-source/package consumer workflow.
-All tests are offline Linux x86_64 using synthetic public data. Full non-sparse snapshots are implemented below. Contextual body construction is implemented below. Remaining purpose mappings,
-explicit historical frames and balancing remain required; evaluator coverage follows below.
+All tests are offline Linux x86_64 using synthetic public data. Full non-sparse snapshots are implemented below. Contextual body construction is implemented below. Purpose mappings,
+explicit historical frames, balancing and evaluator coverage are implemented below.
 
 ## Full parameter context and fee implementation evidence
 
@@ -602,8 +603,8 @@ Lean closure reference until native destruction and copies all request/result fi
 There are no escaping pointers, integer handle casts, global callbacks or implicit
 persistent RNG state. Callbacks run synchronously on the calling thread and can
 reenter selection through a distinct context; there is no asynchronous cancellation
-API. Native builder integration will need its own longer-lived callback scope and
-remains open alongside hosted-provider integration and balancing.
+API. `Building` integrates scoped callbacks through repeated native passes;
+hosted-provider integration and balancing are implemented below.
 
 `Checked` proves the explicitly declared relation about copied observations.
 Conservation is emptiness of the normalized signed difference for every asset;
@@ -616,8 +617,8 @@ preselection conventions, generated cases, multi-asset change/top-up/splitting,
 insufficient funds, overflow guards, adversarial custom results, callback state,
 structured errors and nested teardown. `SelectTransactionInputs` is the sixteenth
 clean-source/archive consumer. All fixtures and validation are offline Linux x86_64.
-Full transaction convergence, witness estimates, contextual accounting, provider
-hosted integrations and live-network validation remain required. Evaluators and the full provider interface follow below.
+Convergence, conservative witness estimates, contextual accounting and bounded
+hosted integration are implemented below. Live-network validation remains open. Evaluators and the full provider interface follow below.
 
 
 ## Transaction-evaluation implementation evidence
@@ -627,7 +628,7 @@ hosted integrations and live-network validation remain required. Evaluators and 
 | `cardano_tx_evaluator_new_native` | `TxEvaluator.native`, top-level target | Actual V1–V4 execution, explicit protocol/slot/models/resolution, upstream V4 budget vectors and native failures |
 | `cardano_tx_evaluator_new_native_sub_transaction` | `Evaluation.Target.subTransaction` | Ordered zero-based target, bounds rejection, V4 subcontext, whole-batch execution with selected-level output |
 | `cardano_tx_evaluator_new/evaluate` | `TxEvaluator.throughNative` | Actual scoped Lean→C→Lean callback, copied native request, errors and nested reentrancy |
-| `cardano_tx_evaluator_from_provider` | `TxEvaluator.throughProvider` | Actual evaluation-only provider implementation and retaining adapter; other provider capabilities remain open |
+| `cardano_tx_evaluator_from_provider` | `TxEvaluator.throughProvider` | Actual evaluation-only provider implementation and retaining adapter; all ten core provider capabilities are implemented below |
 | Checked backend result | `Evaluation.Valid/checkBudgets/Result`, `TxEvaluator.evaluate` | Kernel-checked validator soundness; exact pointer/data coverage and aggregate Nat memory/CPU caps |
 | Native witness/body reconstruction | `WitnessSet.withRedeemers`, `Evaluation.Result.applyBudgets` | Explicit top/sub budget and script-data hash updates; unsigned guard across all levels, parent commitment check, changed IDs |
 
@@ -654,14 +655,15 @@ script success or native correctness. Applying results uses explicit commitment
 language views, rejects any key/bootstrap field in the batch and rebuilds only the
 selected level's budgets/hash plus enclosing body. Collection framing can normalize.
 Fees, balances, script outcomes and signatures must be reconsidered afterwards;
-automatic iterative convergence and native builder integration remain open.
+`Building` implements bounded iterative convergence and native builder integration.
 
 The seventeenth consumer example evaluates and updates an unsigned synthetic V4
 transaction with explicit uniform models. Tests cover all four languages, upstream
 cost vectors, malformed models, failed scripts, preflight failures, adversarial
 callbacks, structured errors, reentrancy, explicit updates and whole-batch failure.
-Checks remain offline Linux x86_64. Hosted-provider integration, automatic balancing, wallet
-signing, contextual accounting and live-network validation remain in scope.
+Checks remain offline Linux x86_64. Hosted integration, balancing, wallet
+signing and contextual accounting are implemented below; live-network validation
+remains open.
 
 
 ## Full provider interface implementation evidence
@@ -694,8 +696,8 @@ application's callbacks and torn down per synchronous operation. Callbacks recei
 copied native request objects, may reenter on the originating thread, and retain
 original domain errors. Native serialization can normalize outer transaction/set
 framing; bodies retain their cached native bytes. No external native pointer is
-accepted by the public API. Hosted-service adapters, explicit adoption from external
-factories, longer-lived builder integration and cancellation remain open.
+accepted by the public API. Scoped external factories, bounded hosted services and builder integration are
+implemented below. Asynchronous cancellation remains open.
 
 Providers own pagination and deadline behavior. Network magic is a configured
 assertion; queries are not authenticated, atomic or guaranteed fresh by these
@@ -708,8 +710,8 @@ boundary values, invalid observations, native evaluation composition and repeate
 reentrant teardown. The eighteenth consumer resolves complete whole-batch input
 context through a local snapshot provider. Its fixture reports one input and
 5,000,000 observed lovelace without asserting chain availability or submitting.
-Full balancing, wallet signing, automatic non-spending pointer assignment, hosted-provider integration
-and live-network validation remain in scope.
+Balancing, signing, all-purpose reassociation and hosted integration are
+implemented below. Live-network validation remains open.
 
 ## Accounting and signer implementation evidence
 
@@ -740,8 +742,8 @@ owners remain present. Pool-state witness exemptions never waive deposits.
 The conformance suite exercises signed/multiasset conservation, batch credits,
 all implicit categories, overflow rejection and pool-state rules. The nineteenth
 single-file workflow builds and runs from clean source and release archives.
-Automatic balancing/change/convergence, full witness planning, wallet signing,
-automatic non-spending pointer assignment and hosted backends remain open.
+Balancing/change/convergence, signing, all-purpose reassociation and hosted
+backends are implemented below. Full authorization completeness remains open.
 
 ## Draft indices and deferred redeemer implementation evidence
 
@@ -776,8 +778,8 @@ callback purity or application payload correctness. Tests cover native ledger or
 absent positions, unsigned/signed bounds, spending index shifts, shared old indices,
 all purpose payloads, wrong observations, repeated partial failure and reentrancy.
 The twentieth clean-source/archive workflow runs unsigned preparation and commitment
-rebuilding. Automatic balancing/convergence, automatic association for non-spending
-purposes, subtransaction builder hooks and live-network validation remain open.
+rebuilding. `Building` adds convergence, all-purpose association and subtransaction
+hooks. Live-network validation remains open.
 
 ## Native balancing implementation evidence
 
@@ -808,8 +810,8 @@ The native suite covers fee convergence, all available seeded selector modes,
 custom/reentrant selection, failure cleanup, input/intent/output preservation,
 multi-asset mint/burn, batch funding, pool corrections, unsupported fields and
 arithmetic boundaries. `BalancePayment` is the 21st standalone consumer workflow.
-Plutus evaluation/collateral/deferred integration, Byron fee paths,
-automatic non-spending reassociation, wallets and hosted backends remain open.
+Plutus/collateral/deferred integration, all-purpose reassociation, wallets and
+hosted backends are implemented below. Byron fee paths remain open.
 
 
 ## Whole-batch fee and reference-script evidence
@@ -827,8 +829,8 @@ spent-input scripts, created-output preservation, budget overflow and extreme
 pricing. `InspectBatchCosts` is the 22nd clean-source/archive consumer workflow.
 Reference pricing is capped at 65536 tiers. These APIs do not establish ledger
 reference-size/execution limits, actual script use, input freshness or witness
-completeness. Plutus evaluation/collateral/deferred balancing and Byron fee estimates
-remain open. Validation is offline Linux x86_64.
+completeness. `Building` implements Plutus/collateral/deferred balancing; Byron
+fee estimates remain open. Validation is offline Linux x86_64.
 
 
 ## Integrated unsigned builder implementation evidence
@@ -855,9 +857,9 @@ inputs and complete recipe sets, collateral candidate count capped by protocol,
 nonnegative native funding targets and bounded resources. Rebuilding normalizes
 native encodings. Required top-level guard membership is checked; actual ledger
 acceptance and authorization are not claimed. Scripts, datums and ordinary body
-fields use the existing typed construction APIs. Provider-backed acquisition,
-wallets/signing and remaining historical/Byron/native limitations belong to the
-subsequent grouped changes. Validation remains offline Linux x86_64.
+fields use the existing typed construction APIs. Provider-backed acquisition and
+wallets/signing are implemented below. Historical encoding selection is implemented;
+Byron workflow and native limitations remain open. Validation remains offline Linux x86_64.
 
 ## Remaining grouped delivery plan
 
@@ -869,8 +871,10 @@ subsequent grouped changes. Validation remains offline Linux x86_64.
 3. Connected workflows: implemented with scoped native factories, bounded
    Blockfrost queries, chain-state refresh and explicit build/sign/submit/confirm
    integration. Remote hosted evaluation and later service eras remain in group 4.
-4. Parity completion: remaining primitives, historical encodings, standalone VM
-   operations, Byron support, native limitations and additional platform coverage.
+4. Parity completion: address/IP primitives, parameter application and explicit
+   historical encodings are implemented in the current group. Standalone VM,
+   Byron workflows, key utilities, remote evaluation, native limitations and
+   additional platform coverage remain required (see the current gap list below).
 
 Tests, kernel checks, ownership audits and documentation accompany each group.
 Live-network validation requires suitable network context and explicit submission
@@ -945,3 +949,46 @@ utilities remain group 4; this grouped PR does not redefine those goals away.
 standalone consumer provide offline evidence. Linux arm64 validation runs on the
 Mac through OrbStack; hosted CI additionally targets Linux x86_64. No public
 service, funded wallet or hardware signer is exercised.
+
+
+## Address, parameter and encoding parity group
+
+| Native boundary | Public Lean API | Evidence and limits |
+| --- | --- | --- |
+| Base/enterprise/pointer/reward `*_from_credentials`, `*_from_address` and getters | `AddressView`, `Address.create/inspect`, `StakePointer.checkNative` | Both networks and credential kinds, independent header/byte vectors, pointer zero/127/128/16384/UInt32-max boundaries, exact constructor/getter roundtrip; proved copied width bound |
+| Byron root/type/attributes factories and getters | `ByronKind`, `ByronAttributes`, `.byron` | All three kinds, optional UInt32 magic, encrypted path lengths 0/1/64 and rejected 65; root derivation and spending authority are not established |
+| Native address parser/display | `Address.ofBytes/ofString` | Reject serialization changes instead of accepting native truncation; text accepts canonical display or case-only Bech32 differences |
+| `cardano_ipv4/ipv6_from_string/new/get_string/get_bytes` | `IPv4/IPv6.ofString/toString` | Literal byte vectors, malformed/NUL/port rejection, native display roundtrip; IPv6 requires eight four-digit groups and rejects compressed forms |
+| `cardano_uplc_apply_params_to_script` | `Script.applyParameters` | Pinned binding-corpus vectors, V1–V4 version preservation, empty/multiple/bignum/byte parameters, sequential ordering and malformed program rejection; 64 parameters and 1 MiB input/output bounds; no VM execution |
+| Native transaction getters/codecs and CBOR writer | `Transaction.withFrame` | Exact Shelley/mempool/block vectors, script-failure rejection for Shelley, preserved body ID/witness/auxiliary bytes, signatures verify after conversion |
+| Native auxiliary getters/cache control/codecs and CBOR writer | `AuxiliaryData.withEncoding` | Bare metadata, definite metadata/native-script pair and tagged map; explicit field-presence checks, semantic roundtrip and changed commitment hash |
+| Native redeemer getters/data/unit codecs and CBOR writer | `Redeemers.withEncoding` | Legacy arrays and maps, all seven purposes, UInt32 construction index boundary, UInt64 budgets, nonminimal data and empty containers; exact data/pointer/budget preservation |
+
+`Tests.Primitives`, signed-frame regressions in `Tests.Wallet` and the 26th
+standalone example `NativeWorkflow` cover this group. The example is offline,
+unsigned and unfunded. A parameterized program is not thereby a valid validator.
+Changing transaction framing may change size/fees; recheck the final frame.
+Changing auxiliary or redeemer encoding changes commitment inputs: rebuild the
+body/witness commitments before signing. Encoding selection does not establish
+era compatibility. Native conformance is separate from kernel-checked facts.
+
+### Current gaps retained in scope
+
+- Standalone VM/program execution APIs; parameter application is only a syntax operation.
+- Mnemonic/key generation and remaining key utilities; Byron root derivation,
+  signing, fee estimation and complete balancing workflows.
+- Blockfrost remote evaluation and protocol majors beyond the validated 9–10
+  schema; live-network validation and asynchronous cancellation.
+- Native pointer addresses: public UInt64 fields feed a UInt32 internal codec.
+  Construction rejects wider values; direct address imports reject changed bytes.
+  This does not repair normalization inside every other native component parser.
+- Native signed MIR adjustments and indefinite historical auxiliary-pair parsing;
+  native empty-field, duplicate/coalescing and normalization limits documented
+  in the individual component sections. Newly constructed redeemer indices are
+  limited to UInt32 by the pinned native serializer, despite UInt64 API fields.
+- Full authorization completeness, chain-state accounting rules and broader
+  platform/era validation. Linux arm64 development and Linux x86_64 CI coverage
+  do not establish native macOS or Windows support.
+
+These are required parity work, including upstream/native repairs where needed;
+rejection of unsupported input does not close the corresponding gap.
