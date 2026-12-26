@@ -279,5 +279,41 @@ def throughNative (provider : Provider) : EIO Error Provider := do
         return field 0 result.toCbor
       Redeemers.ofCbor (readBytes result) }
 
+-- FACTORY ADAPTER ------------------------------------------------------------
+
+/-- Internal copied transport adapter for an owned native factory instance.
+The ten capability bits map to the operations in `cometa_provider_plugin.h`.
+Callers should use `NativeProvider.withFactory` to manage the owner lifetime. -/
+def ofNativeTransport (networkMagic : UInt32) (name : String) (capabilities : UInt64)
+    (invoke : Internal.Component → EIO Error Internal.Component) : Provider :=
+  let supported {α : Type} (bit : Nat) (callback : α) : Option α :=
+    if capabilities.toNat / 2^bit % 2 == 1 then some callback else none
+  { name, networkMagic
+    getParametersRaw := supported 0 fun _ => do
+      Internal.protocolParametersFromFields (← invoke (field 1))
+    getUnspentOutputsRaw := supported 1 fun address => do
+      readUTxOs (← invoke (field 2 address.toBytes))
+    getRewardsRaw := supported 2 fun account => do
+      EIO.ofExcept (Lovelace.ofNat (readNumber (← invoke (field 3 account.toBytes))).toNat)
+    getUnspentOutputsWithAssetRaw := supported 3 fun address asset => do
+      readUTxOs (← invoke (field 4 address.toBytes 0 [assetFields asset]))
+    getUnspentOutputByNftRaw := supported 4 fun asset => do
+      readOptional UTxO.ofCbor (← invoke (field 5 ByteArray.empty 0 [assetFields asset]))
+    resolveUnspentOutputsRaw := supported 5 fun inputs => do
+      readUTxOs (← invoke (field 6 inputs.toCbor))
+    resolveDatumRaw := supported 6 fun hash => do
+      readOptional EncodedPlutusData.ofCbor (← invoke (field 7 hash.bytes))
+    confirmTransactionRaw := supported 7 fun id timeout => do
+      return readNumber (← invoke (field 8 id.bytes timeout)) != 0
+    submitTransactionRaw := supported 8 fun tx => do
+      EIO.ofExcept (TransactionId.ofBytes (readBytes (← invoke (field 9 tx.toCbor))))
+    evaluateRaw := supported 9 fun request => do
+      -- The generic native ABI has no target/slot/protocol context. A native
+      -- provider returns only top-level budgets; never relabel those as a sublevel.
+      unless request.target == .topLevel do
+        throw (.unsupported "Native provider subtransaction evaluation")
+      Redeemers.ofCbor (readBytes (← invoke (field 10 request.transaction.toCbor 0
+        [utxoFields request.resolvedInputs]))) }
+
 end Provider
 end Cometa

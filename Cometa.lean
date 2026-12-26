@@ -34,6 +34,9 @@ import Cometa.Accounting
 import Cometa.Wallet
 import Cometa.Signing
 import Cometa.Signers
+import Cometa.Blockfrost
+import Cometa.Workflow
+import Cometa.NativeProvider
 import Cometa.Provider
 import Cometa.Evaluation
 import Cometa.CoinSelection

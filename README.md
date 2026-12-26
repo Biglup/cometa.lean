@@ -1082,3 +1082,51 @@ install those signed frames into the parent, then reevaluate the final parent
 body as needed before requesting its signatures. Changing subtransaction witnesses
 can change the parent body ID. Rebuilding or rebalancing any signed body requires
 new signatures. The connected build/sign/submit workflow remains the next group.
+
+## Connected preparation, signing and delivery
+
+`Workflow.prepare` refreshes protocol parameters, commitment cost models and
+required UTxOs, optionally queries funding addresses, checks network/rewards and
+runs the whole-batch builder. `Workflow.sign` signs subtransactions before their
+parent, evaluates the exact signed frame, and checks actual fees/size. Neither
+operation submits. `Workflow.submitAndConfirm` refreshes selected inputs and
+parameters, submits once and returns confirmed, pending, submission-unknown or
+confirmation-unknown. An uncertain submission is never automatically retried.
+Provider observations are non-atomic; acceptance, authorization and finality are
+not proved. Pool/account state beyond provider capabilities remains explicit.
+
+The 25th standalone example runs the complete sequence against a simulated chain
+with disposable synthetic keys. It contacts no public service:
+
+```sh
+lake exe connectedPayment
+```
+
+`NativeProvider.withFactory` adopts an actual native provider from an explicitly
+selected trusted local plugin. Its scope revokes escaped aliases and releases
+native objects before unloading the library. One instance permits one operation
+at a time; use separate scopes for parallel requests. Plugin ABI 1 is documented
+in `cbits/cometa_provider_plugin.h` and targets the exact pinned cardano-c ABI.
+
+The optional `Blockfrost.withProvider` backend builds pinned native provider/parser
+sources with a bounded libcurl transport:
+
+```sh
+# Ubuntu dependency: libcurl4-openssl-dev and pkg-config
+python3 scripts/build-blockfrost.py
+```
+
+Supply the absolute plugin path, network magic, request/response limits and a
+project token through `Secret.withFile`. Tokens stay in scoped native buffers;
+error messages omit response bodies and credentials. Address queries paginate,
+input resolution checks current unspent outputs, and confirmation uses a bounded
+monotonic deadline. HTTPS is required except explicit loopback HTTP test endpoints;
+redirects are disabled. Budget exhaustion fails without returning partial pages.
+The hosted parameter schema currently supports protocol majors 9–10. Remote
+Blockfrost evaluation is not exposed; use the explicit native/custom evaluator.
+The optional backend is tested on loopback HTTP, not a live Blockfrost account.
+
+```sh
+lake build hostedTests
+python3 scripts/check-hosted.py
+```

@@ -724,3 +724,22 @@ example (request : Signing.Request) (result : Signing.Checked request) :
 example (expected observed : List (Hash 28))
     (accepted : (Signing.checkMatches expected observed).isOk = true) :
     Signing.Matches expected observed := Signing.checkMatches_sound expected observed accepted
+
+-- CONNECTED WORKFLOW BOUNDARIES ----------------------------------------------
+
+/-- error: Unknown constant `Cometa.Workflow.Prepared.mk` -/
+#guard_msgs in
+#check Workflow.Prepared.mk
+
+/-- error: Unknown constant `Cometa.Workflow.Ready.mk` -/
+#guard_msgs in
+#check Workflow.Ready.mk
+
+/-- error: invalid {...} notation, constructor for `Workflow.Ready` is marked as private -/
+#guard_msgs in
+example (value : Workflow.Ready) (replacement : Transaction) : Workflow.Ready :=
+  { value with transaction := replacement }
+
+example (declared observed : Redeemers)
+    (accepted : (Workflow.checkDeclared declared observed).isOk = true) :
+    Workflow.WithinDeclared declared observed := Workflow.checkDeclared_sound declared observed accepted

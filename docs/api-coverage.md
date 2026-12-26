@@ -52,12 +52,12 @@ audit. Reconcile the baseline whenever upstream changes.
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; historical encoding selection/native parse limits noted below |
 | Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
-| Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; network acquisition and protocol/era rules remain open |
+| Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; Blockfrost acquisition for protocol 9–10 implemented; broader protocol/era service rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; whole-batch preparation/evaluation convergence and per-level deferred hooks are implemented in `Building` |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit historical frame selection remains open |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native balancing plus whole-batch Plutus/collateral building and conservative per-level key estimates implemented; Byron estimates, authorization completeness and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Native encrypted entropy/raw/extended Ed25519 wallets, BIP32 public derivation, all native transaction/subtransaction signing paths, replaceable/routed signers and explicitly scoped revocable secret buffers implemented; mnemonic/key generation and Byron-specific paths remain parity work |
-| Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; hosted backends, external factory adoption and long-lived builder integration remain open |
+| Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; scoped external native factories, optional bounded Blockfrost queries/submission/confirmation and connected preparation/signing/delivery implemented; Blockfrost remote evaluation and broader service-era support remain open |
 
 For each row, maintain a per-feature mapping as it is implemented: native symbol
 or schema variant; Lean public constructor/accessor/operation; convenience builder
@@ -866,8 +866,9 @@ subsequent grouped changes. Validation remains offline Linux x86_64.
 2. Wallets and signing: implemented with native encrypted software handlers,
    public derivation, replaceable/routed signers, exact witness association and
    explicit secret cleanup; supported domain and remaining limits appear below.
-3. Connected workflows: hosted providers, native instance lifecycle, chain-state
-   resolution and explicit build/sign/submit/confirm integration.
+3. Connected workflows: implemented with scoped native factories, bounded
+   Blockfrost queries, chain-state refresh and explicit build/sign/submit/confirm
+   integration. Remote hosted evaluation and later service eras remain in group 4.
 4. Parity completion: remaining primitives, historical encodings, standalone VM
    operations, Byron support, native limitations and additional platform coverage.
 
@@ -910,9 +911,37 @@ Signing does not establish authority, satisfy native/Plutus scripts or certify
 ledger acceptance. BIP32 paths are explicit; automatic wallet discovery is not
 implied. Signed subtransactions must be installed before parent signing, followed
 by any required reevaluation of the changed parent body. Connected final-body
-validation/build/sign/submit/confirm orchestration remains group 3. Standalone
+validation/build/sign/submit/confirm orchestration is implemented below. Standalone
 secret generation/mnemonics, arbitrary-message crypto, Byron signing and remaining
 native/historical limitations remain group 4. Hardware interaction is supplied
 by application callbacks and was not exercised against a device. Conformance,
 private-constructor/kernel checks and the downstream example run offline on Linux
 x86_64; no live transaction was submitted.
+
+## Connected workflows and scoped native providers (group 3)
+
+| Boundary | Lean API | Evidence and limits |
+| --- | --- | --- |
+| Owned `cardano_provider_t` factory/plugin ABI | `NativeProvider.withFactory`, `Provider.ofNativeTransport` | Native creation/network/capability checks; explicit close, alias revocation, deferred in-flight destruction; plugin trust is caller policy |
+| Native Blockfrost example provider/parsers | `Blockfrost.withProvider` | Nine query/lifecycle capabilities, pinned source/hash, bounded HTTPS/pagination/response size, redacted errors and native credential wiping; loopback HTTP fixtures only |
+| Refreshed building context | `Workflow.prepare` | Provider magic and Shelley network checks, exact input refresh, duplicate/conflicting observation rejection, aggregate withdrawal balance checks, fresh cost-model selection, existing bounded whole-batch builder |
+| Final-body wallet orchestration | `Workflow.sign` | Explicit per-level signer plans, signed children installed before parent signing, exact final-frame reevaluation, declared-budget validator/soundness theorem, signed fee/size checks |
+| Explicit delivery | `Workflow.preflight`, `submitAndConfirm`, `Delivery` | Exact protocol/input freshness checks before any submission; one submission and one confirmation call; separate uncertain outcomes, no retries |
+
+Prepared/Ready constructors and record updates are private. Pure proofs concern
+copied budget observations only. Signatures do not establish spending authority;
+non-atomic provider snapshots do not establish chain truth, ledger acceptance or
+finality. Reward queries bound requested batch withdrawals but do not supply all
+pool/account/contextual state. Shelley payment addresses are required; Byron and
+intra-batch references to outputs absent from the provider are not resolved here.
+
+Blockfrost protocol majors 9–10 are the supported parameter schema. The native
+example evaluation/JSON encoder is not included in the validated plugin, so remote
+evaluation remains an explicit parity gap. Later service-era fields, remaining
+native/historical encoding constraints, Byron workflows, standalone VM and key
+utilities remain group 4; this grouped PR does not redefine those goals away.
+
+`Tests.Workflow`, `Tests.Hosted`, private-constructor/kernel checks and the 25th
+standalone consumer provide offline evidence. Linux arm64 validation runs on the
+Mac through OrbStack; hosted CI additionally targets Linux x86_64. No public
+service, funded wallet or hardware signer is exercised.
