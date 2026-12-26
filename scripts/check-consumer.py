@@ -71,6 +71,7 @@ def verify(source: Path, consumer: Path) -> None:
     shutil.copyfile(source / "Examples/SignTransaction.lean", consumer / "SigningMain.lean")
     shutil.copyfile(source / "Examples/ConnectedPayment.lean", consumer / "ConnectedMain.lean")
     shutil.copyfile(source / "Examples/NativeWorkflow.lean", consumer / "NativeMain.lean")
+    shutil.copyfile(source / "Examples/RecoverWallet.lean", consumer / "RecoveryMain.lean")
     (consumer / "lakefile.lean").write_text(
         "import Lake\nopen Lake DSL\npackage consumer\n"
         f"require cometa from {json.dumps(str(source))}\n"
@@ -99,6 +100,7 @@ def verify(source: Path, consumer: Path) -> None:
         "lean_exe signTransaction where\n  root := `SigningMain\n"
         "lean_exe connectedPayment where\n  root := `ConnectedMain\n"
         "lean_exe nativeWorkflow where\n  root := `NativeMain\n"
+        "lean_exe recoverWallet where\n  root := `RecoveryMain\n"
         "lean_exe inspectTransactionCosts where\n  root := `CostsMain\n", encoding="utf-8")
     address = "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
     subprocess.run(["lake", "exe", "inspect", address, "2000000"], cwd=consumer, check=True)
@@ -179,9 +181,13 @@ def verify(source: Path, consumer: Path) -> None:
     # Deliberately insecure synthetic counter inputs for offline conformance.
     key_file = consumer / "synthetic-key.bin"
     password_file = consumer / "synthetic-password.bin"
+    mnemonic_file = consumer / "synthetic-mnemonic.txt"
     try:
         key_file.write_bytes(bytes(range(32)))
         password_file.write_bytes(bytes(range(24)))
+        mnemonic_file.write_text(" ".join(["abandon"] * 11 + ["about"]) + "\n")
+        subprocess.run(["lake", "exe", "recoverWallet", str(mnemonic_file),
+                        str(password_file)], cwd=consumer, check=True)
         public_key = bytes.fromhex("03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8")
         key_hash = hashlib.blake2b(public_key, digest_size=28).hexdigest()
         subprocess.run(["lake", "exe", "signTransaction",
@@ -190,6 +196,7 @@ def verify(source: Path, consumer: Path) -> None:
     finally:
         key_file.unlink(missing_ok=True)
         password_file.unlink(missing_ok=True)
+        mnemonic_file.unlink(missing_ok=True)
     print("Clean-source downstream consumer passed (automatic native setup)")
 
 

@@ -1146,3 +1146,23 @@ uses `IPv4/IPv6.ofString/toString`; native IPv6 requires expanded text.
 `Script.applyParameters` transforms program syntax. `Transaction.withFrame`,
 `AuxiliaryData.withEncoding` and `Redeemers.withEncoding` select explicit encodings;
 recheck final fees and rebuild changed commitments before signing.
+
+
+### Wallet generation and recovery
+
+[RecoverWallet.lean](Examples/RecoverWallet.lean) restores an encrypted BIP32 wallet
+from an English mnemonic file and displays public testnet base, enterprise and
+reward addresses:
+
+```sh
+lake exe recoverWallet MNEMONIC_FILE RAW_STORAGE_PASSWORD_FILE
+```
+
+`Secret.withGenerated` supplies scoped OS-random entropy for a new wallet.
+`Secret.writeMnemonicFile` and `Secret.writeFile` explicitly persist plaintext
+recovery material to new owner-only files, refusing existing paths. Recovery uses
+`Secret.withMnemonicFile` or `Wallet.fromMnemonicFile`. Phrase/entropy buffers stay
+in native code; file lifecycle remains application-owned. Native BIP39 conversion
+does not wipe all internal stack temporaries, so this is not a complete memory
+erasure guarantee. The storage password is distinct from a BIP39 derivation
+password; the pinned wallet handler uses an empty derivation password.

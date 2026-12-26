@@ -20,7 +20,8 @@ import Cometa.Hash
 
 /-! Encrypted native software wallets and public derivation. The wallet password
 protects storage; the pinned BIP32 handler uses an empty BIP39 derivation password.
-No mnemonic parsing, key generation, or plaintext export is implied. -/
+Scoped mnemonic recovery, entropy generation and explicit file export are provided
+by `Cometa.Recovery`; this module retains only encrypted/public observations. -/
 namespace Cometa
 
 -- PUBLIC KEYS AND PATHS ------------------------------------------------------

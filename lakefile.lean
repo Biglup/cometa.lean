@@ -48,6 +48,10 @@ input_file bridgeSource where
   path := "cbits" / "cometa_lean.c"
   text := true
 
+input_file recoverySource where
+  path := "cbits" / "cometa_recovery.h"
+  text := true
+
 input_file primitivesSource where
   path := "cbits" / "cometa_primitives.h"
   text := true
@@ -141,6 +145,7 @@ target nativeLibrary _pkg : Dynlib := do
 
 target bridgeObject pkg : FilePath := do
   let source ← bridgeSource.fetch
+  let recovery ← recoverySource.fetch
   let primitives ← primitivesSource.fetch
   let factory ← providerFactorySource.fetch
   let plugin ← providerPluginSource.fetch
@@ -171,6 +176,8 @@ target bridgeObject pkg : FilePath := do
     "-I", (pkg.dir / ".lake" / "native" / "include").toString]
   buildO (pkg.buildDir / "c" / "cometa_lean.o") source flags
     #["-fPIC", "-std=c11", "-Wall", "-Wextra", "-Werror"] "cc" do
+      let _ ← recovery.await
+      addTrace recovery.getTrace
       let _ ← primitives.await
       addTrace primitives.getTrace
       let _ ← factory.await
@@ -247,7 +254,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Building, `Tests.Wallet, `Tests.Workflow, `Tests.Primitives, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.BatchFee, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Building, `Tests.Wallet, `Tests.Workflow, `Tests.Primitives, `Tests.Recovery, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.BatchFee, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where
@@ -333,3 +340,6 @@ lean_exe connectedPayment where
 
 lean_exe nativeWorkflow where
   root := `Examples.NativeWorkflow
+
+lean_exe recoverWallet where
+  root := `Examples.RecoverWallet

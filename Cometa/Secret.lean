@@ -19,7 +19,9 @@ import Cometa.Error
 import Cometa.Internal.Wallet
 
 /-! Explicitly scoped native plaintext. No operation exposes plaintext to Lean.
-The caller controls the source file, its permissions, persistence, and removal.
+The caller controls source files, their permissions, persistence, and removal.
+`Cometa.Recovery` additionally provides scoped generation and explicit native file
+export; no plaintext accessor returns a Lean string or byte array.
 Wiping is best effort against process memory retention; it is not protection from
 swap, core dumps, hostile processes, or copies in the operating system. -/
 namespace Cometa

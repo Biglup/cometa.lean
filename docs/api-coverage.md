@@ -56,7 +56,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; whole-batch preparation/evaluation convergence and per-level deferred hooks are implemented in `Building` |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit Shelley/mempool/block frame selection implemented |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native balancing plus whole-batch Plutus/collateral building and conservative per-level key estimates implemented; Byron estimates, authorization completeness and chain-state accounting remain open |
-| Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Native encrypted entropy/raw/extended Ed25519 wallets, BIP32 public derivation, all native transaction/subtransaction signing paths, replaceable/routed signers and explicitly scoped revocable secret buffers implemented; mnemonic/key generation and Byron-specific paths remain parity work |
+| Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Native encrypted entropy/raw/extended Ed25519 wallets, BIP32 public derivation, all native transaction/subtransaction signing paths, replaceable/routed signers and explicitly scoped revocable secret buffers implemented; scoped OS entropy generation, English BIP39 recovery/export and wallet-derived addresses implemented; Byron-specific paths remain parity work |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; scoped external native factories, optional bounded Blockfrost queries/submission/confirmation and connected preparation/signing/delivery implemented; Blockfrost remote evaluation and broader service-era support remain open |
 
 For each row, maintain a per-feature mapping as it is implemented: native symbol
@@ -887,8 +887,9 @@ instructions; it is not inferred from successful offline construction.
 wallets use the actual native encrypted factories and serialization. Supported
 material is BIP39 entropy (16/20/24/28/32 bytes), normal Ed25519 keys (32 bytes),
 and extended Ed25519 keys (64 bytes). Storage passwords contain 1–128 raw bytes;
-the entropy handler uses an empty BIP39 derivation password. There is no plaintext
-Lean import/export or mnemonic/key-generation API. Native buffers have explicit
+the entropy handler uses an empty BIP39 derivation password. No plaintext accessor
+returns Lean strings or byte arrays. The recovery group below adds scoped generation
+and explicit native mnemonic/file import/export. Native buffers have explicit
 scoped revocation and wiping, with a finalizer only as fallback. Escaped handles
 fail after closure; an already-running operation may complete from its wiped-on-exit
 copy. Source files, backups, operating-system copies and process protections are
@@ -916,7 +917,7 @@ ledger acceptance. BIP32 paths are explicit; automatic wallet discovery is not
 implied. Signed subtransactions must be installed before parent signing, followed
 by any required reevaluation of the changed parent body. Connected final-body
 validation/build/sign/submit/confirm orchestration is implemented below. Standalone
-secret generation/mnemonics, arbitrary-message crypto, Byron signing and remaining
+arbitrary-message crypto, Byron signing and remaining
 native/historical limitations remain group 4. Hardware interaction is supplied
 by application callbacks and was not exercised against a device. Conformance,
 private-constructor/kernel checks and the downstream example run offline on Linux
@@ -975,8 +976,9 @@ era compatibility. Native conformance is separate from kernel-checked facts.
 ### Current gaps retained in scope
 
 - Standalone VM/program execution APIs; parameter application is only a syntax operation.
-- Mnemonic/key generation and remaining key utilities; Byron root derivation,
-  signing, fee estimation and complete balancing workflows.
+- Remaining key utilities and nonempty BIP39 derivation passwords; Byron root
+  derivation, signing, fee estimation and complete balancing workflows. Scoped
+  entropy/normal-key seed generation and English mnemonic recovery are implemented.
 - Blockfrost remote evaluation and protocol majors beyond the validated 9–10
   schema; live-network validation and asynchronous cancellation.
 - Native pointer addresses: public UInt64 fields feed a UInt32 internal codec.
@@ -992,3 +994,32 @@ era compatibility. Native conformance is separate from kernel-checked facts.
 
 These are required parity work, including upstream/native repairs where needed;
 rejection of unsupported input does not close the corresponding gap.
+
+
+## Scoped wallet recovery group
+
+| Native/OS boundary | Lean API | Evidence and limits |
+| --- | --- | --- |
+| Linux `getrandom`; macOS `arc4random_buf` | `EntropySize`, `Secret.withGenerated` | Five BIP39 lengths, explicit error propagation without fallback, scoped alias revocation; enum-size proof only, not an RNG quality theorem; 32 bytes also seed `Wallet.fromEd25519` |
+| `cardano_bip39_mnemonic_words_to_entropy` | `Secret.withMnemonicFile`, `Wallet.fromMnemonicFile` | English lowercase words, ASCII whitespace, 256-byte regular-file bound; native count/vocabulary/checksum errors, NUL/oversize/directory/FIFO rejection; malformed partial entropy wiped in adapter |
+| `cardano_bip39_entropy_to_mnemonic_words` | `Secret.writeMnemonicFile` | All five sizes, pinned public zero-entropy vectors and roundtrips; single-space lowercase output with final newline |
+| POSIX exclusive file creation, write/fsync/close | `Secret.writeFile`, `writeMnemonicFile` | Mode 0600 or stricter, refusal to overwrite existing files/symlinks, no Lean plaintext result; partial files can remain on failure; parent paths, persistence and cleanup remain caller-owned |
+| Native account/child derivation and address factories | `ExtendedPublicKey.baseAddress/enterpriseAddress/rewardAddress` | Explicit mainnet/testnet; payment roles 0/1 and staking role 2; index bounds, restored public identity and native signing/verification |
+
+The 27th standalone consumer `RecoverWallet` reads caller-owned recovery/password
+files and prints only public testnet addresses. `Tests.Recovery` creates synthetic
+material at runtime in a temporary directory; generated-entropy tests compare
+public identities and verify signatures without reading random secrets into Lean.
+The adapter wipes owned buffers and pointer arrays on all paths, including native
+checksum failure after a partial output. The pinned native BIP39 implementation
+retains unwiped internal stack copies; no complete process-memory erasure guarantee
+is claimed. Existing OS/swap/crash and application-file limitations still apply.
+
+A supplied extended key is assumed to be account-level; its derivation depth is
+not encoded in `ExtendedPublicKey`. Address convenience methods do not prove wallet
+ownership, stake registration or chain availability. Native storage encryption
+uses the supplied password; BIP32 root derivation still uses the handler's empty
+BIP39 password. Non-English mnemonics, extended-key generation beyond the existing
+native derivation, Byron workflows and standalone VM bindings remain in scope.
+The VM implementation in the pinned source is under internal `lib/src/uplc` headers,
+not the installed public API; exposing it requires a separately audited boundary.

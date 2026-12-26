@@ -36,6 +36,15 @@ opaque secretOpen (path : @& String) : EIO UInt32 SecretHandle
 /-- Wipe and revoke a handle, including all aliases. Idempotent. -/
 @[extern "cometa_lean_secret_close"]
 opaque secretClose (secret : @& SecretHandle) : BaseIO Unit
+/-- Generate a supported entropy length directly in a revocable native buffer. -/
+@[extern "cometa_lean_secret_generate"]
+opaque secretGenerate (size : UInt8) : EIO UInt32 SecretHandle
+/-- Decode a bounded mnemonic file to a revocable native entropy buffer. -/
+@[extern "cometa_lean_secret_mnemonic"]
+opaque secretMnemonic (path : @& String) : EIO UInt32 SecretHandle
+/-- Exclusively create a raw or mnemonic plaintext file from a borrowed handle. -/
+@[extern "cometa_lean_secret_export"]
+opaque secretExport (secret : @& SecretHandle) (path : @& String) (mnemonic : Bool) : EIO UInt32 Unit
 /-- Encrypt entropy (kind 0), normal key (1), or extended key (2). -/
 @[extern "cometa_lean_wallet_create"]
 opaque walletCreate (kind : UInt8) (material password : @& SecretHandle) : EIO UInt32 ByteArray

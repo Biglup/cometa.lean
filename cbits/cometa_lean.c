@@ -15,6 +15,14 @@
  * limitations under the License.
  */
 
+/* POSIX file flags and Darwin random API declarations. */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE
+#endif
+
 /* INCLUDES ******************************************************************/
 
 #include <cardano/cardano.h>
@@ -447,5 +455,7 @@ cometa_lean_output_round_trip(b_lean_obj_arg bytes)
 #include "cometa_components.h"
 
 #include "cometa_wallet.h"
+
+#include "cometa_recovery.h"
 
 #include "cometa_provider_factory.h"
