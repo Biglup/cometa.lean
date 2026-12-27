@@ -995,6 +995,26 @@ era compatibility. Native conformance is separate from kernel-checked facts.
 These are required parity work, including upstream/native repairs where needed;
 rejection of unsupported input does not close the corresponding gap.
 
+### Upstream repair groups
+
+The pinned rc.7 library remains unchanged. These upstream changes require review,
+a new native release, a verified pin update and Lean adapter/conformance work
+before the corresponding limitations above can be removed:
+
+- [cardano-c #228](https://github.com/Biglup/cardano-c/pull/228): UInt64 pointer
+  codecs, signed MIR accessors, indefinite historical auxiliary pairs, consistent
+  UInt32 redeemer limits, duplicate output-field rejection and BIP39 temporary
+  cleanup. UInt32 redeemer indices are the ledger limit; wider indices are not a
+  missing capability.
+- [cardano-c #230](https://github.com/Biglup/cardano-c/pull/230): an
+  owned public standalone-evaluation boundary and a software-wallet factory with
+  separate BIP39 derivation and storage passwords. The new wallet format preserves
+  existing version-1 wallets and uses version 2 for encrypted derived roots.
+
+Mnemonic words are English-only by project policy. Additional wordlists are not
+part of either group or of the remaining parity backlog.
+
+
 
 ## Scoped wallet recovery group
 
@@ -1019,7 +1039,8 @@ A supplied extended key is assumed to be account-level; its derivation depth is
 not encoded in `ExtendedPublicKey`. Address convenience methods do not prove wallet
 ownership, stake registration or chain availability. Native storage encryption
 uses the supplied password; BIP32 root derivation still uses the handler's empty
-BIP39 password. Non-English mnemonics, extended-key generation beyond the existing
-native derivation, Byron workflows and standalone VM bindings remain in scope.
+BIP39 password. Mnemonic support is intentionally English-only; other wordlists
+are outside project scope. Extended-key generation beyond existing native
+derivation, Byron workflows and standalone VM bindings remain in scope.
 The VM implementation in the pinned source is under internal `lib/src/uplc` headers,
 not the installed public API; exposing it requires a separately audited boundary.

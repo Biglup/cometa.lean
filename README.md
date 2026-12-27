@@ -1166,3 +1166,5 @@ in native code; file lifecycle remains application-owned. Native BIP39 conversio
 does not wipe all internal stack temporaries, so this is not a complete memory
 erasure guarantee. The storage password is distinct from a BIP39 derivation
 password; the pinned wallet handler uses an empty derivation password.
+
+Mnemonic support is English-only by project policy; additional wordlists are not planned.
