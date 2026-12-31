@@ -39,6 +39,7 @@ import Cometa.Building
 import Cometa.Accounting
 import Cometa.Wallet
 import Cometa.Signing
+import Cometa.MessageSigning
 import Cometa.Signers
 import Cometa.Blockfrost
 import Cometa.Workflow

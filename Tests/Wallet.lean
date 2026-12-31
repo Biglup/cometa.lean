@@ -197,10 +197,53 @@ private def lifetime : IO Unit := do
     let signed ← Signing.signTransaction (Signing.software wallet key) (← transaction) [⟨verificationKey.keyHash, none⟩]
     check ((← signed.keyWitnesses).map (·.witnesses.length) == some 1) "extended Ed25519 signing"
 
+private def messageSigning : IO Unit := do
+  let message := ⟨#[0, 1, 2, 255]⟩
+  let different := ⟨#[0, 1, 2, 254]⟩
+
+  withSecret (material 32) fun key => do
+    let signature ← MessageSigning.sign key message
+    check (signature.publicKey.bytes.toHex ==
+      "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8")
+      "message signing public key"
+    check (← signature.verify message) "message signature verification"
+    check (!(← signature.verify different)) "changed message verified"
+    check (← (← MessageSigning.sign key ByteArray.empty).verify ByteArray.empty)
+      "empty Ed25519 message"
+
+    let hashBound ← MessageSigning.signForKeyHash key message signature.publicKey.keyHash
+    check (!hashBound.sign1.isEmpty && !hashBound.key.isEmpty) "key-hash COSE output"
+    check ((← MessageSigning.signForKeyHash key different signature.publicKey.keyHash).sign1 != hashBound.sign1)
+      "COSE signature ignored changed message"
+
+    let wrongHash ← EIO.ofExcept (Hash.ofBytes (size := 28) ⟨Array.replicate 28 0⟩)
+    reject (MessageSigning.signForKeyHash key message wrongHash) "unrelated COSE hash accepted"
+    reject (MessageSigning.signForKeyHash key ByteArray.empty signature.publicKey.keyHash)
+      "empty CIP-8 message accepted"
+
+    let address ← Address.ofString
+      "addr_test1vz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3jhsydzerspjrlsz"
+    let addressBound ← MessageSigning.signForAddress key message address
+    check (!addressBound.sign1.isEmpty && !addressBound.key.isEmpty) "address COSE output"
+
+  let extended : ByteArray := ⟨(Array.replicate 64 1).set! 0 8 |>.set! 31 64⟩
+  withSecret extended fun key => do
+    reject (MessageSigning.sign key message) "extended key accepted as normal key"
+    let signature ← MessageSigning.sign key message true
+    check (← signature.verify message) "extended message signature verification"
+    check (!(← signature.verify different)) "extended message changed"
+    check (!(← MessageSigning.signForKeyHash key message signature.publicKey.keyHash true).sign1.isEmpty)
+      "extended COSE output"
+
+  withFile (material 32) fun path => native do
+    let escaped ← Secret.withFile path fun key => pure key
+    reject (MessageSigning.sign escaped message) "closed signing key accepted"
+
 /-- Run native wallet creation, derivation, signing, rejection and lifetime checks. -/
 def run : IO Unit := do
   ed25519
   bip32
   lifetime
+  messageSigning
   IO.println "Encrypted wallets, scoped secrets and checked native signing passed"
 end Tests.Wallet

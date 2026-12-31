@@ -78,6 +78,7 @@ lake env leanchecker Cometa.Hash
 lake env leanchecker Cometa.Secret
 lake env leanchecker Cometa.Wallet
 lake env leanchecker Cometa.Signing
+lake env leanchecker Cometa.MessageSigning
 lake env leanchecker Cometa.Signers
 lake env leanchecker Cometa.TransactionIndex
 lake env leanchecker Cometa.RedeemerPreparation
@@ -89,7 +90,7 @@ lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_primitives.h cbits/cometa_recovery.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_standalone_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h cbits/cometa_provider_factory.h cbits/cometa_provider_plugin.h providers/*.h providers/*.c providers/*.inc
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_primitives.h cbits/cometa_recovery.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_standalone_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h cbits/cometa_message_signing.h cbits/cometa_provider_factory.h cbits/cometa_provider_plugin.h providers/*.h providers/*.c providers/*.inc
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
@@ -1064,14 +1065,15 @@ independently. Validation remains offline Linux x86_64.
 
 ## Wallet and signer ABI/lifetime audit
 
-The grouped wallet implementation audits the pinned rc.7
+The grouped wallet implementation audits the pinned rc.8
 `key_handlers/software_secure_key_handler.c`, `secure_key_handler.c`,
 `crypto/bip32_private_key.c`, `ed25519_private_key.c`, `bip32_public_key.c`, and the
 matching installed headers. The software factory encrypts entropy or raw/extended
 Ed25519 bytes through native EMIP-3. Private-key destructors wipe key buffers;
 handler operations wipe passphrase and decrypted entropy/key buffers before
-releasing them. BIP32 entropy derivation uses an empty BIP39 password. Path purpose,
-coin type and account are hardened by native code, while role/index are not;
+releasing them. BIP32 entropy derivation takes an empty or explicit scoped BIP39
+passphrase. Path purpose, coin type and account are hardened by native code,
+while role/index are not;
 Cometa rejects indices at or above 2^31 before any cast and restricts roles to 0–5.
 
 `cbits/cometa_wallet.h` is an explicit Lake input and CI formatting target. All
@@ -1081,6 +1083,15 @@ world parameters, object-pair results, and EIO UInt32 native errors. The native
 external secret object has no Lean references to visit. Its opaque Lean type has
 a concrete nonempty definition, not an added correctness axiom. The external
 class is registered under a C11 atomic lock, and each handle has its own lock.
+
+The message adapter uses the same revocable secret handle. Lean 4.36 generates
+`cometa_lean_message_sign(lean_object*, uint8_t, lean_object*)` and
+`cometa_lean_cip8_sign(lean_object*, uint8_t, lean_object*, uint8_t,
+lean_object*)`. Inputs are borrowed during each call. The adapter copies key
+bytes under the handle lock, wipes its temporary stack buffer on every exit,
+releases native references, and returns only copied public bytes. `Tests.Wallet`
+covers normal/extended signing, changed-message verification, hash mismatch,
+CIP-8 output, and closed handles.
 
 `Secret.withFile` acquires at most 128 raw bytes with unbuffered stdio, detects
 empty/oversized inputs, closes the file and wipes failed acquisitions. Its `finally`

@@ -1052,8 +1052,7 @@ handler. `Wallet.ofEncrypted`/`toEncrypted` exchange its encrypted binary format
 `Wallet.accountKey` and `ExtendedPublicKey.derive` expose public BIP32 derivation;
 raw and extended Ed25519 wallets expose `Wallet.publicKey`. The storage password
 is separate from BIP39 root derivation: `fromEntropy` uses an empty derivation
-passphrase and `fromEntropyWithPassphrase` accepts a separate scoped secret. Mnemonic parsing and key generation are not part
-of these operations.
+passphrase and `fromEntropyWithPassphrase` accepts a separate scoped secret.
 
 Plaintext enters through `Secret.withFile`, which reads 1–128 raw binary bytes in
 native code and wipes/revokes the buffer on success or failure. Handles captured
@@ -1061,6 +1060,13 @@ outside that scope reject later operations. The application owns source files,
 permissions and deletion; this is not a promise to erase operating-system copies,
 swap or crash dumps. Native operations already in progress may finish after closure
 using temporary copies that are wiped before returning.
+
+`MessageSigning.sign` signs exact bytes with a scoped 32-byte normal or 64-byte
+extended Ed25519 key. Its copied public result supports native verification.
+`MessageSigning.signForAddress` and `signForKeyHash` produce CIP-8 COSE_Sign1 and
+COSE_Key bytes. Key-hash signing checks that the binding matches the signing key;
+address authority remains application policy. The pinned native library does not
+provide CIP-8 verification or message signing through encrypted wallet handlers.
 
 `Signing.Signer` accepts application, hardware or external callbacks.
 `Signing.software` uses the actual native handler; `Signing.routed` combines

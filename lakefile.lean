@@ -68,6 +68,10 @@ input_file walletSource where
   path := "cbits" / "cometa_wallet.h"
   text := true
 
+input_file messageSigningSource where
+  path := "cbits" / "cometa_message_signing.h"
+  text := true
+
 input_file standaloneEvaluationSource where
   path := "cbits" / "cometa_standalone_evaluation.h"
   text := true
@@ -154,6 +158,7 @@ target bridgeObject pkg : FilePath := do
   let factory ← providerFactorySource.fetch
   let plugin ← providerPluginSource.fetch
   let wallet ← walletSource.fetch
+  let messageSigning ← messageSigningSource.fetch
   let standaloneEvaluation ← standaloneEvaluationSource.fetch
   let components ← componentSource.fetch
   let fees ← feesSource.fetch
@@ -191,6 +196,8 @@ target bridgeObject pkg : FilePath := do
       addTrace plugin.getTrace
       let _ ← wallet.await
       addTrace wallet.getTrace
+      let _ ← messageSigning.await
+      addTrace messageSigning.getTrace
       let _ ← standaloneEvaluation.await
       addTrace standaloneEvaluation.getTrace
       let _ ← components.await
