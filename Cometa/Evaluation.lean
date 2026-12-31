@@ -60,7 +60,7 @@ structure Request where
   protocolMajor : UInt64
   /-- Aggregate cap on the returned level, not the entire batch. -/
   maximumExUnits : ExUnits
-  /-- Opt in to rc.7 built-in costs for missing languages. Native evaluation alone
+  /-- Opt in to native built-in costs for missing languages. Native evaluation alone
   uses this flag; custom backends own their cost-model semantics. -/
   allowNativeDefaults : Bool := false
 
@@ -197,7 +197,7 @@ def evaluate (evaluator : TxEvaluator) (request : Request) : EIO Error (Result r
   let proof ← EIO.ofExcept (checkBudgets expected returned request.maximumExUnits)
   return ⟨expected, returned, proof.down⟩
 
-/-- Actual rc.7 native top/subtransaction factories. Both execute the entire batch
+/-- Native top/subtransaction factories. Both execute the entire batch
 under a shared hard limit of 100 billion CPU steps and 100 million memory units.
 Only the selected level is returned/checked against the caller's cap. Missing
 models require explicit opt-in; supplied malformed models remain native errors. -/

@@ -68,6 +68,10 @@ input_file walletSource where
   path := "cbits" / "cometa_wallet.h"
   text := true
 
+input_file standaloneEvaluationSource where
+  path := "cbits" / "cometa_standalone_evaluation.h"
+  text := true
+
 input_file componentSource where
   path := "cbits" / "cometa_components.h"
   text := true
@@ -150,6 +154,7 @@ target bridgeObject pkg : FilePath := do
   let factory ← providerFactorySource.fetch
   let plugin ← providerPluginSource.fetch
   let wallet ← walletSource.fetch
+  let standaloneEvaluation ← standaloneEvaluationSource.fetch
   let components ← componentSource.fetch
   let fees ← feesSource.fetch
   let subtransaction ← subtransactionSource.fetch
@@ -186,6 +191,8 @@ target bridgeObject pkg : FilePath := do
       addTrace plugin.getTrace
       let _ ← wallet.await
       addTrace wallet.getTrace
+      let _ ← standaloneEvaluation.await
+      addTrace standaloneEvaluation.getTrace
       let _ ← components.await
       addTrace components.getTrace
       let _ ← fees.await
@@ -254,7 +261,7 @@ lean_lib Cometa where
 
 lean_lib TestSupport where
   roots := #[`Tests.Transaction, `Tests.TransactionFixtures, `Tests.Output, `Tests.OutputFixtures,
-    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Building, `Tests.Wallet, `Tests.Workflow, `Tests.Primitives, `Tests.Recovery, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.CoinSelection, `Tests.Context, `Tests.BatchFee, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
+    `Tests.Decoding, `Tests.Assembly, `Tests.Withdrawals, `Tests.Governance, `Tests.Pools, `Tests.Proposals, `Tests.RedeemerPreparation, `Tests.Building, `Tests.Wallet, `Tests.Workflow, `Tests.Primitives, `Tests.Recovery, `Tests.Balancing, `Tests.Accounting, `Tests.Provider, `Tests.Evaluation, `Tests.StandaloneEvaluation, `Tests.CoinSelection, `Tests.Context, `Tests.BatchFee, `Tests.Fees, `Tests.Auxiliary, `Tests.WitnessAssembly, `Tests.ScriptWitnesses, `Tests.KeyWitnesses, `Tests.WitnessFixtures]
 
 @[test_driver]
 lean_exe cometaTests where

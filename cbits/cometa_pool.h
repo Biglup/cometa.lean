@@ -681,6 +681,7 @@ build_mir_cert(lean_object* fields, cardano_mir_cert_t** result)
   cardano_mir_to_pot_cert_t*         pot        = NULL;
   cardano_mir_to_stake_creds_cert_t* rewards    = NULL;
   cardano_credential_t*              credential = NULL;
+  cardano_bigint_t*                  delta      = NULL;
   cardano_error_t                    code       = CARDANO_ERROR_INVALID_ARGUMENT;
   if (FIELD_NUMBER(fields) > 1)
     return code;
@@ -698,13 +699,18 @@ build_mir_cert(lean_object* fields, cardano_mir_cert_t** result)
     {
       lean_object* node = lean_ctor_get(list, 0);
       TRY(parse_credential(FIELD_BYTES(node), &credential));
-      TRY(cardano_mir_to_stake_creds_cert_insert(rewards, credential, FIELD_NUMBER(node)));
+      lean_object* text = FIELD_TEXT(node);
+      TRY(cardano_bigint_from_string(lean_string_cstr(text), lean_string_size(text) - 1, 10, &delta));
+      TRY(cardano_mir_to_stake_creds_cert_insert_delta(rewards, credential, delta));
+      cardano_bigint_unref(&delta);
+      delta = NULL;
       cardano_credential_unref(&credential);
       credential = NULL;
     }
     TRY(cardano_mir_cert_new_to_stake_creds(rewards, result));
   }
 cleanup:
+  cardano_bigint_unref(&delta);
   cardano_credential_unref(&credential);
   cardano_mir_to_pot_cert_unref(&pot);
   cardano_mir_to_stake_creds_cert_unref(&rewards);
@@ -717,10 +723,12 @@ read_mir_cert(cardano_mir_cert_t* value, lean_object** result)
   cardano_mir_to_pot_cert_t*         pot        = NULL;
   cardano_mir_to_stake_creds_cert_t* rewards    = NULL;
   cardano_credential_t*              credential = NULL;
+  cardano_bigint_t*                  delta      = NULL;
   cardano_mir_cert_type_t            kind;
   cardano_mir_cert_pot_type_t        source;
   cardano_error_t                    code;
   uint64_t                           amount   = 0;
+  char                               text[24] = { 0 };
   lean_object*                       children = lean_box(0);
   lean_object*                       bytes    = NULL;
   TRY(cardano_mir_cert_get_type(value, &kind));
@@ -737,10 +745,20 @@ read_mir_cert(cardano_mir_cert_t* value, lean_object** result)
     TRY(cardano_mir_to_stake_creds_cert_get_pot(rewards, &source));
     for (size_t i = 0; i < cardano_mir_to_stake_creds_cert_get_size(rewards); ++i)
     {
-      TRY(cardano_mir_to_stake_creds_cert_get_key_value_at(rewards, i, &credential, &amount));
+      TRY(cardano_mir_to_stake_creds_cert_get_key_at(rewards, i, &credential));
+      TRY(cardano_mir_to_stake_creds_cert_get_delta_at(rewards, i, &delta));
+      size_t size = cardano_bigint_get_string_size(delta, 10);
+      if (size == 0 || size > sizeof(text))
+      {
+        code = CARDANO_ERROR_INTEGER_OVERFLOW;
+        goto cleanup;
+      }
+      TRY(cardano_bigint_to_string(delta, text, size, 10));
       TRY(serialize_credential(credential, &bytes));
-      children = component_cons(component_leaf(0, amount, bytes), children);
+      children = component_cons(component_node(0, 0, bytes, copy_bytes(NULL, 0), lean_mk_string(text), lean_box(0)), children);
       bytes    = NULL;
+      cardano_bigint_unref(&delta);
+      delta = NULL;
       cardano_credential_unref(&credential);
       credential = NULL;
     }
@@ -757,6 +775,7 @@ cleanup:
   if (bytes != NULL)
     lean_dec(bytes);
   cardano_credential_unref(&credential);
+  cardano_bigint_unref(&delta);
   cardano_mir_to_pot_cert_unref(&pot);
   cardano_mir_to_stake_creds_cert_unref(&rewards);
   return code;

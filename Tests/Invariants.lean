@@ -162,7 +162,7 @@ example (left right : InputSet)
 
 -- INTERPRETER ---------------------------------------------------------------
 
-/-- info: "2.0.0-rc.7" -/
+/-- info: "2.0.0-rc.8" -/
 #guard_msgs in
 #eval nativeVersion
 
@@ -743,11 +743,6 @@ example (value : Workflow.Ready) (replacement : Transaction) : Workflow.Ready :=
 example (declared observed : Redeemers)
     (accepted : (Workflow.checkDeclared declared observed).isOk = true) :
     Workflow.WithinDeclared declared observed := Workflow.checkDeclared_sound declared observed accepted
-
--- NATIVE POINTER BOUNDS -------------------------------------------------------
-
-example (pointer : StakePointer) (accepted : pointer.checkNative.isOk = true) :
-    pointer.FitsNative := StakePointer.checkNative_sound pointer accepted
 
 -- RECOVERY SIZE BOUNDS -------------------------------------------------------
 example (size : EntropySize) :

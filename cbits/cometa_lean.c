@@ -454,6 +454,8 @@ cometa_lean_output_round_trip(b_lean_obj_arg bytes)
 
 #include "cometa_components.h"
 
+#include "cometa_standalone_evaluation.h"
+
 #include "cometa_wallet.h"
 
 #include "cometa_recovery.h"

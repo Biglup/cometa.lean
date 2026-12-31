@@ -26,8 +26,7 @@ Pointer and Byron acceptance does not imply validity in a particular ledger era.
 namespace Cometa
 
 -- TYPES ----------------------------------------------------------------------
-/-- A staking-certificate location. The pinned native codec restricts construction
-to UInt32 coordinates despite exposing UInt64 fields in its public struct. -/
+/-- A staking-certificate location with full UInt64 coordinates. -/
 structure StakePointer where
   /-- Absolute slot number. -/
   slot : UInt64
@@ -36,26 +35,6 @@ structure StakePointer where
   /-- Certificate index within that transaction. -/
   certificate : UInt64
   deriving BEq, DecidableEq
-
-namespace StakePointer
-/-- Copied coordinate bounds required by the pinned native UInt32 codec. -/
-def FitsNative (pointer : StakePointer) : Prop :=
-  pointer.slot ≤ 4294967295 ∧ pointer.transaction ≤ 4294967295 ∧ pointer.certificate ≤ 4294967295
-
-instance (pointer : StakePointer) : Decidable (FitsNative pointer) :=
-  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
-
-/-- Validate the native width restriction without claiming codec correctness. -/
-def checkNative (pointer : StakePointer) : Except Error (PLift pointer.FitsNative) :=
-  if h : pointer.FitsNative then .ok ⟨h⟩
-  else .error (.unsupported "Pinned native pointer-address codec supports only UInt32 coordinates")
-
-/-- Accepted coordinates satisfy the copied native-width bounds. -/
-theorem checkNative_sound (pointer : StakePointer)
-    (accepted : pointer.checkNative.isOk = true) : pointer.FitsNative := by
-  unfold checkNative at accepted
-  split at accepted <;> simp_all [Except.isOk, Except.toBool]
-end StakePointer
 
 /-- Byron spending-data alternative. This is not a Shelley credential. -/
 inductive ByronKind where
@@ -122,7 +101,7 @@ private def fromFields : Internal.Component → Except Error AddressView
 
 /-- Inspect credentials, pointer coordinates or Byron root/attributes using native
 getters and require an exact native constructor roundtrip. Noncanonical or
-unsupported attributes/coordinates fail instead of exposing truncated fields. -/
+unsupported attributes fail instead of exposing changed fields. -/
 def inspect (address : Address) : EIO Error AddressView := do
   let result ← (Internal.primitiveCall 1 (.node 0 0 address.toBytes ByteArray.empty "" []))
     |>.adapt (.native "Address.inspect")
@@ -138,8 +117,6 @@ be supplied. No key derivation, signing or network query occurs. -/
 def create (view : AddressView) : EIO Error Address := do
   if let .byron _ _ attributes := view then
     unless attributes.encryptedPath.size ≤ 64 do throw (.invalidInput "Byron encrypted path exceeds 64 bytes")
-  if let .pointer _ _ pointer := view then
-    let _ ← EIO.ofExcept pointer.checkNative
   let requested := fields view
   let .node _ _ bytes _ _ _ ← (Internal.primitiveCall 0 requested).adapt (.native "Address.create")
   let address ← ofBytes bytes

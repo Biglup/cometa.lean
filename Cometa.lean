@@ -16,6 +16,7 @@ limitations under the License.
 -/
 
 import Cometa.Recovery
+import Cometa.StandaloneEvaluation
 import Cometa.AddressConstruction
 import Cometa.NativeEncoding
 import Cometa.ScriptParameters

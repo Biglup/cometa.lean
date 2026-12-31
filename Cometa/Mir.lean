@@ -17,8 +17,8 @@ limitations under the License.
 
 import Cometa.Credential
 
-/-! Native move-instantaneous-reward certificates. The pinned C API uses UInt64
-amounts and cannot represent signed reward-map adjustments; negative imports fail.
+/-! Native move-instantaneous-reward certificates. Reward-map adjustments use
+the signed CBOR integer range, while transfers between pots remain unsigned.
 Construction does not establish era activation, genesis authority or pot balances. -/
 namespace Cometa
 
@@ -32,24 +32,26 @@ inductive MirPot where
   | treasury
   deriving DecidableEq
 
-/-- Unique credential/amount pairs for a native MIR reward allocation. -/
+/-- Unique credential/adjustment pairs for a native MIR reward allocation. -/
 structure MirRewards where
   private mk ::
-  /-- Allocations in observation order, in lovelace. -/
-  entries : List (Credential × UInt64)
+  /-- Signed adjustments in observation order, in lovelace. -/
+  entries : List (Credential × Int)
   /-- Each credential occurs at most once. -/
   unique : (entries.map Prod.fst).Nodup
 
 namespace MirRewards
 -- DEFINITIONS ----------------------------------------------------------------
 
-/-- Validate credential uniqueness without changing order or amounts. -/
-def ofList (entries : List (Credential × UInt64)) : Except Error MirRewards :=
+/-- Validate credential uniqueness and signed CBOR bounds without changing order. -/
+def ofList (entries : List (Credential × Int)) : Except Error MirRewards := do
+  unless entries.all (fun entry => -18446744073709551616 ≤ entry.2 && entry.2 ≤ 18446744073709551615) do
+    throw (.invalidInput "MIR adjustment exceeds the signed CBOR integer range")
   if unique : (entries.map Prod.fst).Nodup then .ok ⟨entries, unique⟩
   else .error (.invalidInput "Duplicate MIR reward credential")
 
-/-- Total requested amount in unbounded lovelace arithmetic. -/
-def total (rewards : MirRewards) : Nat := (rewards.entries.map fun entry => entry.2.toNat).sum
+/-- Sum signed adjustments in unbounded integer arithmetic. -/
+def total (rewards : MirRewards) : Int := (rewards.entries.map fun entry => entry.2).sum
 
 -- THEOREMS -------------------------------------------------------------------
 
@@ -64,7 +66,7 @@ end MirRewards
 inductive MirView where
   /-- Move an unsigned lovelace amount from the source to the other pot. -/
   | toOtherPot (source : MirPot) (amount : UInt64)
-  /-- Allocate unsigned lovelace amounts to unique key/script credentials. -/
+  /-- Apply signed lovelace adjustments to unique key/script credentials. -/
   | toStakeCredentials (source : MirPot) (rewards : MirRewards)
 
 /-- Native MIR certificate, including its outer certificate discriminator 6. -/
@@ -87,20 +89,23 @@ def ofCbor (bytes : ByteArray) : EIO Error Mir := do
   let view ← match kind, children with
     | 0, [.node _ amount _ _ _ _] => pure (MirView.toOtherPot source amount)
     | 1, entries => do
-      let entries ← entries.mapM fun | .node _ amount bytes _ _ _ => do
-        return (← Credential.ofCbor bytes, amount)
+      let entries ← entries.mapM fun | .node _ _ bytes _ text _ => do
+        let some adjustment := text.toInt?
+          | throw (.invalidInput "Invalid native MIR adjustment")
+        return (← Credential.ofCbor bytes, adjustment)
       pure (.toStakeCredentials source (← EIO.ofExcept (MirRewards.ofList entries)))
     | _, _ => throw (.invalidInput "Invalid native MIR snapshot")
   return ⟨view, bytes⟩
 
-/-- Construct native MIR certificates; amounts are limited to unsigned UInt64. -/
+/-- Construct native MIR certificates, validating signed reward-map adjustments. -/
 def create (view : MirView) : EIO Error Mir := do
   let (kind, source, children) ← match view with
     | .toOtherPot source amount =>
       pure (0, source, [Internal.Component.node 0 amount ByteArray.empty ByteArray.empty "" []])
     | .toStakeCredentials source rewards => do
-      let children ← rewards.entries.mapM fun (credential, amount) => do
-        return Internal.Component.node 0 amount (← credential.toCbor) ByteArray.empty "" []
+      let children ← rewards.entries.mapM fun (credential, adjustment) => do
+        return Internal.Component.node 0 0 (← credential.toCbor) ByteArray.empty
+          (toString adjustment) []
       pure (1, source, children)
   let pot := match source with | .reserves => 0 | .treasury => 1
   let fields := Internal.Component.node kind pot ByteArray.empty ByteArray.empty "" children

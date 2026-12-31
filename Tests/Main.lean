@@ -32,6 +32,7 @@ import Tests.Balancing
 import Tests.Accounting
 import Tests.Provider
 import Tests.Evaluation
+import Tests.StandaloneEvaluation
 import Tests.CoinSelection
 import Tests.Context
 import Tests.BatchFee
@@ -126,7 +127,7 @@ private def testPlans : IO Unit := do
 
 /-- Run validation and native ABI checks against the pinned release. -/
 def main : IO Unit := do
-  check ((← nativeVersion) == "2.0.0-rc.7") "unexpected native version"
+  check ((← nativeVersion) == "2.0.0-rc.8") "unexpected native version"
   testAmounts
   testAddresses
   testPlans
@@ -148,6 +149,7 @@ def main : IO Unit := do
   Tests.Accounting.run
   Tests.Provider.run
   Tests.Evaluation.run
+  Tests.StandaloneEvaluation.run
   Tests.CoinSelection.run
   Tests.Context.run
   Tests.BatchFee.run

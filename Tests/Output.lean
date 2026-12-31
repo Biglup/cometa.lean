@@ -161,6 +161,9 @@ private def testOutputs : IO Unit := do
   let legacy ← native hashOutput.toLegacyCbor
   check ((← native ((Internal.outputRoundTrip legacy).adapt (.native "test.legacy"))) == hashOutput.toCbor) "legacy datum-hash output"
   let simple ← native (Cometa.Output.create address (Value.lovelace 18446744073709551615))
+  let addressField := "00581d" ++ Hex.ofBytes address.toBytes
+  for (opening, closing) in [("a3", ""), ("bf", "ff")] do
+    expectFailure (Cometa.Output.ofCbor (← hex (opening ++ addressField ++ "01000100" ++ closing)))
   check ((← native simple.toNativeCbor) == simple.toCbor) "unsigned maximum coin"
   let maximumAsset ← native (Cometa.Output.create address (Value.singleton asset 9223372036854775807))
   check ((← native maximumAsset.toNativeCbor) == maximumAsset.toCbor) "maximum asset quantity"

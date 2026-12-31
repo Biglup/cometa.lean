@@ -48,6 +48,9 @@ opaque secretExport (secret : @& SecretHandle) (path : @& String) (mnemonic : Bo
 /-- Encrypt entropy (kind 0), normal key (1), or extended key (2). -/
 @[extern "cometa_lean_wallet_create"]
 opaque walletCreate (kind : UInt8) (material password : @& SecretHandle) : EIO UInt32 ByteArray
+/-- Encrypt a BIP39-derived root using separate borrowed derivation and storage secrets. -/
+@[extern "cometa_lean_wallet_create_with_derivation"]
+opaque walletCreateWithDerivation (entropy derivation password : @& SecretHandle) : EIO UInt32 ByteArray
 /-- Deserialize and reserialize exactly one native encrypted handler. -/
 @[extern "cometa_lean_wallet_import"]
 opaque walletImport (bytes : @& ByteArray) : EIO UInt32 ByteArray

@@ -69,11 +69,6 @@ primitive_address(bool construct, lean_object* fields, lean_object** result)
         location.tx_index = FIELD_NUMBER(children[1]);
         TRY(ledger_children(children[1], 1, children));
         location.cert_index = FIELD_NUMBER(children[0]);
-        if (location.slot > UINT32_MAX || location.tx_index > UINT32_MAX || location.cert_index > UINT32_MAX)
-        {
-          code = CARDANO_ERROR_INVALID_ARGUMENT;
-          goto cleanup;
-        }
         TRY(cardano_pointer_address_from_credentials(network, payment, location, &pointer));
         address = cardano_pointer_address_to_address(pointer);
         break;
