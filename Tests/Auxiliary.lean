@@ -123,7 +123,7 @@ private def testAuxiliary : IO Unit := do
     "absent versus empty getter snapshots"
 
   for malformed in ["d90102a0", "d90103a206800680", "d90103a200a000a0", "d90103a100a200010002",
-      "d90103a1018182ff00", "d90103a1028100", "83a08080", "9fa080ff", "f6"] do
+      "d90103a1018182ff00", "d90103a1028100", "83a08080", "f6"] do
     reject (AuxiliaryData.ofCbor (← hex malformed)) ("malformed auxiliary fields/envelope: " ++ malformed)
   for size in [:auxiliary.toCbor.size] do
     reject (AuxiliaryData.ofCbor (auxiliary.toCbor.extract 0 size)) s!"auxiliary prefix {size}"
@@ -132,6 +132,10 @@ private def testAuxiliary : IO Unit := do
   let singleton ← native (AuxiliaryData.ofCbor (← hex "81a0"))
   check (singleton.view.metadata.isSome && singleton.view.nativeScripts.isNone)
     "native singleton historical envelope acceptance"
+  let indefinitePair ← native (AuxiliaryData.ofCbor (← hex "9fa080ff"))
+  check (Hex.ofBytes indefinitePair.toCbor == "9fa080ff" &&
+    indefinitePair.view.metadata.isSome && indefinitePair.view.nativeScripts.any List.isEmpty)
+    "indefinite historical pair preserved"
 
   let inputs ← native (InputSet.ofList [])
   let fee ← require (Lovelace.ofNat 0)

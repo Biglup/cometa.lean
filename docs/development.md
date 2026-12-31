@@ -71,6 +71,7 @@ lake env leanchecker Cometa.NativeProvider
 lake env leanchecker Cometa.Blockfrost
 lake env leanchecker Cometa.Provider
 lake env leanchecker Cometa.Evaluation
+lake env leanchecker Cometa.StandaloneEvaluation
 lake env leanchecker Cometa.CoinSelection
 lake env leanchecker Cometa.Accounting
 lake env leanchecker Cometa.Hash
@@ -88,11 +89,11 @@ lake exe inspectTransaction Examples/transaction.cbor.hex
 python3 scripts/check-source.py
 python3 -m unittest discover -s Tests/Packaging -v
 python3 scripts/check-consumer.py
-clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_primitives.h cbits/cometa_recovery.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h cbits/cometa_provider_factory.h cbits/cometa_provider_plugin.h providers/*.h providers/*.c providers/*.inc
+clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h cbits/cometa_primitives.h cbits/cometa_recovery.h cbits/cometa_transaction_build.h cbits/cometa_withdrawals.h cbits/cometa_auxiliary.h cbits/cometa_key_witnesses.h cbits/cometa_script_witnesses.h cbits/cometa_witness_assembly.h cbits/cometa_governance.h cbits/cometa_pool.h cbits/cometa_protocol.h cbits/cometa_proposals.h cbits/cometa_coin_selection.h cbits/cometa_evaluation.h cbits/cometa_standalone_evaluation.h cbits/cometa_provider.h cbits/cometa_accounting.h cbits/cometa_redeemer_preparation.h cbits/cometa_balancing.h cbits/cometa_context.h cbits/cometa_subtransaction.h cbits/cometa_parameters.h cbits/cometa_fees.h cbits/cometa_wallet.h cbits/cometa_provider_factory.h cbits/cometa_provider_plugin.h providers/*.h providers/*.c providers/*.inc
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
-**2.0.0-rc.7**, verifies the archive SHA256, and checks the cached library and headers
+**2.0.0-rc.8**, verifies the archive SHA256, and checks the cached library and headers
 on later builds. Concurrent builds serialize installation through a package-local
 lock; a failed download or verification leaves the previous installation intact.
 
@@ -142,7 +143,9 @@ has valid GitHub source links; no hosted documentation deployment is claimed.
 
 ## Native boundary and provenance
 
-Native revision: `a6f659d780f17b60ebafa170af919cca8173df09` (cardano-c v2.0.0-rc.7).
+Native release revision: `0170d432c9710555ca0581d4eda9101e314d982f` (cardano-c v2.0.0-rc.8).
+The original adapter audit baseline is `a6f659d780f17b60ebafa170af919cca8173df09`
+(v2.0.0-rc.7); source notes below record that audit and require review for changed APIs.
 The first adapter audits `lib/src/address/address.c` and
 `lib/include/cardano/address/address.h` at that revision. The `from_*` functions
 transfer an address reference; `get_bytes` and `get_string` borrow buffers. The
@@ -621,10 +624,10 @@ them. Certificate/body imports retain their outer exact bytes. The native ration
 constructor permits zero denominators and values above one; Lean's `UnitInterval`
 rejects those and supplies kernel-checked bounds for accepted values.
 
-MIR's indexed getter returns each credential/UInt64 pair without key-based lookup,
-so duplicates remain visible until Lean rejects them. Both native MIR alternatives
-are bound, but this pinned codec cannot read negative reward adjustments. No
-parallel Lean codec is introduced to hide that baseline limitation. BLS fixtures
+The original rc.7 MIR indexed getter returned each credential/UInt64 pair without
+key-based lookup, so duplicates remained visible until Lean rejected them. The
+rc.8 adapter instead reads signed adjustments through owned bigints; see below.
+No parallel Lean codec is introduced. BLS fixtures
 are synthetic public bytes: length checking is not cryptographic verification.
 Tests exercise native malformed/truncated paths independently from pure invariants.
 
@@ -1255,9 +1258,9 @@ The pinned `lib/src/bip39/bip39.c` and installed `cardano/bip39.h` define the En
 mnemonic conversion boundary. Export borrows pointers to the static wordlist; it
 never frees those pointers. Import may write partial entropy before returning a
 checksum error, so the adapter wipes failed storage. Adapter phrase buffers,
-secret copies and pointer arrays are wiped on every exit. Native conversion itself
-does not wipe all its stack entropy/bitstream/hash copies; this upstream limitation
-is documented rather than presenting adapter cleanup as complete erasure.
+secret copies and pointer arrays are wiped on every exit. The rc.7 native converter
+left some stack entropy/bitstream/hash copies; rc.8 wipes those temporary arrays.
+Process memory, OS swap and crash dumps remain outside the erasure contract.
 
 Mnemonic import opens with close-on-exec and nonblocking flags, verifies a regular
 file, and bounds reads to 257 bytes to detect growth beyond the 256-byte contract.
@@ -1282,3 +1285,43 @@ success/exception, generation/recovery public-key equality and restored signing.
 `EntropySize.valid` proves only the finite size predicate. The 27th consumer runs
 from clean source and release archives. All heavy local checks run on Mac OrbStack
 Linux arm64, with separate Linux x86_64 GitHub CI; no live wallet or chain is used.
+
+## rc.8 wallet and standalone evaluator audit
+
+The rc.8 source pin is `0170d432c9710555ca0581d4eda9101e314d982f`.
+The added wallet adapter audits the installed
+`cardano/key_handlers/software_secure_key_handler.h` and
+`lib/src/key_handlers/software_secure_key_handler.c`. The new factory borrows
+entropy, BIP39 derivation passphrase and storage password. `cbits/cometa_wallet.h`
+copies each live scoped handle under its lock, passes those buffers only for the
+synchronous factory call, then wipes every stack copy on all exit paths. Version-2
+envelopes contain encrypted derived roots and round-trip through the same import
+and public-derivation path as version-1 wallets. `Tests.Recovery` compares public
+identities across entropy/mnemonic import and rejects a wrong storage password.
+
+The pointer-address adapter now passes all UInt64 coordinates to the repaired
+native codec. `Address.create/inspect` checks exact returned fields and bytes;
+tests cover each coordinate at varint boundaries through UInt64 maximum and the
+independent text roundtrip. The signed MIR adapter calls native
+`insert_delta/get_delta_at` with owned bigints, validates Lean's CBOR integer range
+and copies decimal observations before releasing native references. Tests cover
+negative one, the signed lower bound, duplicate credentials and both out-of-range
+values. These checks establish native conformance for the supplied vectors, not
+general codec correctness.
+
+The standalone adapter audits `cardano/scripts/script_evaluation.h`,
+`script_evaluation_status.h`, `lib/src/scripts/script_evaluation.c` and the
+cost-model/Plutus-list ownership APIs at that revision. The generated Lean 4.36 C
+declaration passes borrowed `ByteArray` and `Array ByteArray` objects, unboxed
+UInt8/UInt64 scalars and returns an owned `EIO UInt32 Component`. The bridge
+parses an exact native cost-model map and each data argument, holds one reference
+for every list element, then releases the model, list, result and encoded buffer.
+It copies status, spent units and optional result bytes before returning; a result
+encoding error remains separate from script failure and host failure.
+
+`Tests.StandaloneEvaluation` uses the upstream public unit, error and identity
+programs, including an applied data argument, plus protocol/model/budget failure
+cases. Valgrind on the Mac Linux arm64 test executable reports zero invalid memory
+accesses and no definitely lost bytes. The native evaluator does not construct
+script context, enforce the V3/V4 unit-result condition or establish ledger
+acceptance. No live-network behavior is claimed.

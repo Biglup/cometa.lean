@@ -146,10 +146,16 @@ def run : IO Unit := do
   let rewards ← pureValue (MirRewards.ofList [(cred, 5), (script, 7)])
   check (rewards.total == 12) "MIR pure total"
   reject (EIO.ofExcept (MirRewards.ofList [(cred, 1), (cred, 2)])) "duplicate MIR constructor"
+  reject (EIO.ofExcept (MirRewards.ofList [(cred, -18446744073709551617)])) "MIR below CBOR integer minimum"
+  reject (EIO.ofExcept (MirRewards.ofList [(cred, 18446744073709551616)])) "MIR above CBOR integer maximum"
+  let signed ← pureValue (MirRewards.ofList [(cred, -1), (script, -18446744073709551616)])
+  check (signed.total == -18446744073709551617) "MIR signed total"
   let mirCases : List (MirView × String) := [
     (.toOtherPot .reserves 10, "820682000a"),
     (.toOtherPot .treasury 18446744073709551615, "820682011bffffffffffffffff"),
-    (.toStakeCredentials .treasury rewards, "82068201a28200" ++ h ++ "058201" ++ h ++ "07")]
+    (.toStakeCredentials .treasury rewards, "82068201a28200" ++ h ++ "058201" ++ h ++ "07"),
+    (.toStakeCredentials .reserves signed,
+      "82068200a28200" ++ h ++ "208201" ++ h ++ "3bffffffffffffffff")]
   let mut mirCerts := []
   for (view, expectedMir) in mirCases do
     let mir ← native (Mir.create view)
@@ -161,7 +167,9 @@ def run : IO Unit := do
     prefixes cert.toCbor Certificate.ofCbor
     mirCerts := mirCerts ++ [cert]
   reject (Mir.ofCbor (← hex ("82068200a28200" ++ h ++ "018200" ++ h ++ "02"))) "duplicate imported MIR"
-  reject (Mir.ofCbor (← hex ("82068200a18200" ++ h ++ "20"))) "native signed MIR limitation"
+  let negative ← native (Mir.ofCbor (← hex ("82068200a18200" ++ h ++ "20")))
+  check ((← native (Mir.create negative.view)).toCbor == negative.toCbor)
+    "imported negative MIR adjustment"
   let certs ← native (Certificates.ofList ([poolCert, extended] ++ mirCerts))
   let inputs ← native (InputSet.ofList [])
   let fee ← pureValue (Lovelace.ofNat 0)
@@ -169,7 +177,7 @@ def run : IO Unit := do
     inputs, outputs := #[], fee := fee, certificates := some certs })
   let tx ← native (Transaction.ofBody body)
   check ((← native (tx.certificateIndex extended)) == 1) "extended pool purpose index"
-  check ((← native tx.body).view.certificates.map (fun cs => cs.values.length) == some 5) "complete body inspection"
+  check ((← native tx.body).view.certificates.map (fun cs => cs.values.length) == some 6) "complete body inspection"
   let importedBody := "a40080018002000481" ++ nonminimal
   let imported ← native (TransactionBody.ofCbor (← hex importedBody))
   check (Hex.ofBytes (← native (← native (Transaction.ofBody imported)).body).toCbor == importedBody)

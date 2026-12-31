@@ -62,11 +62,11 @@ private def addresses : EIO Error Unit := do
       check (enterprise.toBytes == ⟨#[((if paymentScript then 7 else 6)*16+nibble).toUInt8]⟩ ++ first.bytes) "enterprise-address layout"
       let pointer ← roundtrip (.pointer network payment ⟨0, 0, 0⟩)
       check (pointer.toBytes == ⟨#[((if paymentScript then 5 else 4)*16+nibble).toUInt8]⟩ ++ first.bytes ++ ⟨#[0,0,0]⟩) "pointer-address zero coordinates"
-      for value in [127,128,16384,4294967295] do
-        let _ ← roundtrip (.pointer network payment ⟨value,value,value⟩)
-      reject (Address.create (.pointer network payment ⟨4294967296,0,0⟩)) "pointer slot truncation accepted"
-      reject (Address.create (.pointer network payment ⟨0,4294967296,0⟩)) "pointer transaction truncation accepted"
-      reject (Address.create (.pointer network payment ⟨0,0,18446744073709551615⟩)) "pointer certificate truncation accepted"
+      for value in [127, 128, 16384, 4294967295, 4294967296, 18446744073709551615] do
+        let _ ← roundtrip (.pointer network payment ⟨value, value, value⟩)
+        let _ ← roundtrip (.pointer network payment ⟨value, 0, 0⟩)
+        let _ ← roundtrip (.pointer network payment ⟨0, value, 0⟩)
+        let _ ← roundtrip (.pointer network payment ⟨0, 0, value⟩)
       let reward ← roundtrip (.reward network payment)
       check (reward.toBytes == (← RewardAccount.create network payment).toBytes && !reward.isPayment) "reward factory interoperability"
   for kind in [ByronKind.publicKey, .script, .redeem] do
@@ -74,9 +74,11 @@ private def addresses : EIO Error Unit := do
       for length in [0,1,64] do
         let _ ← roundtrip (.byron kind first ⟨⟨Array.replicate length 42⟩,magic⟩)
   reject (Address.create (.byron .publicKey first ⟨⟨Array.replicate 65 0⟩,none⟩)) "oversized Byron path accepted"
-  reject (do
-    let wide ← Address.ofBytes (⟨#[0x40]⟩ ++ first.bytes ++ (← bytes "90808080000000"))
-    wide.inspect) "imported pointer truncation accepted"
+  let wide ← Address.ofBytes (⟨#[0x40]⟩ ++ first.bytes ++ (← bytes "90808080000000"))
+  match ← wide.inspect with
+  | .pointer .testnet _ location =>
+    check (location == ⟨4294967296, 0, 0⟩) "imported wide pointer coordinates"
+  | _ => throw (.invalidInput "wide pointer imported as another address type")
   let reserved ← Address.ofBytes (⟨#[0x62]⟩ ++ first.bytes)
   reject reserved.inspect "unsupported network discriminator accepted"
   let v4 ← IPv4.ofString "192.0.2.1"
@@ -151,6 +153,8 @@ private def encodings : EIO Error Unit := do
   let nonminimal ← EncodedPlutusData.ofCbor (← bytes "1800")
   let tags := [RedeemerTag.spend,.mint,.certifying,.reward,.voting,.proposing,.guarding]
   let members ← tags.mapM fun tag => Redeemer.create tag 4294967295 nonminimal ⟨18446744073709551615,18446744073709551615⟩
+  reject (Redeemer.create .spend 4294967296 nonminimal ⟨0, 0⟩)
+    "redeemer index above UInt32 accepted"
   let allTags ← Redeemers.ofList members
   for format in [RedeemerEncoding.legacy,.map] do
     let converted ← allTags.withEncoding format

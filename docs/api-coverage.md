@@ -24,8 +24,9 @@ components, whole-batch building, wallets/signing and connected provider workflo
 The matrix and evidence below distinguish implemented capabilities from remaining
 native, service-era and workflow gaps. Those gaps remain required scope.
 
-The audit baseline is cardano-c `a6f659d780f17b60ebafa170af919cca8173df09`
-(2.0.0-rc.7). Reference binding checkouts reviewed for this plan:
+The original audit baseline is cardano-c `a6f659d780f17b60ebafa170af919cca8173df09`
+(2.0.0-rc.7). The installed native release is `0170d432c9710555ca0581d4eda9101e314d982f`
+(2.0.0-rc.8). Reference binding checkouts reviewed for this plan:
 
 - Haskell: `530692e62dcc467d9206ec66521e30b61a239660`, especially `Cometa.Transaction`,
   `Transaction.Fields`, `Transaction.Building`, `SubTransaction`, `Evaluation`,
@@ -43,14 +44,14 @@ audit. Reconcile the baseline whenever upstream changes.
 
 | Area | Required public capabilities | Current Lean coverage |
 | --- | --- | --- |
-| Primitive values | Addresses/credentials and their construction, networks, hashes, transaction IDs, asset IDs/names, bounded coin/asset quantities, rationals and slots | Native base/enterprise/pointer/reward/Byron construction and inspection, relay IP text, fixed-size hashes, transaction/policy/asset IDs, quantities and rationals; pointer width and Byron derivation limits documented below |
+| Primitive values | Addresses/credentials and their construction, networks, hashes, transaction IDs, asset IDs/names, bounded coin/asset quantities, rationals and slots | Native base/enterprise/pointer/reward/Byron construction and inspection, relay IP text, fixed-size hashes, transaction/policy/asset IDs, quantities and rationals; Byron derivation limits documented below |
 | Values and outputs | Multi-asset values, complete outputs, datum hashes/inline datums, reference scripts, exact encodings where required | Signed bundles, output/mint encoding, typed map/legacy output construction, all datum forms and reference scripts; semantic decoding implemented |
 | Inputs and UTxOs | Spending/reference/collateral inputs, resolved outputs, uniqueness and disjointness rules | Native reference/input-set/UTxO construction and inspection; checked uniqueness and explicit proved disjointness checks |
 | Body fields | Fee, validity interval, network, mint/burn, withdrawals, certificates, required signers/guards, hashes, collateral/return/total, legacy updates and all optional fields | Native construction and getters for all pinned body keys 0–9, 11, 13–27 |
-| Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding, native parameter application and transaction evaluation implemented; standalone VM operations remain open |
+| Scripts and data | Every native-script variant; pinned Plutus V1/V2/V3/V4 support; arbitrary Plutus data, script/datum hashes and language discrimination | Typed native scripts, Plutus V1–V4 wrappers/hashes, all Plutus data constructors, checked imported datum bytes; semantic decoding, native parameter application, standalone script execution and transaction evaluation implemented |
 | Witnesses and redeemers | Verification-key and bootstrap witnesses, native/Plutus script witnesses, datums, all redeemer purposes, budgets, purpose/index mapping, merging and signing | Native key witnesses/sets, Ed25519 verification and checked native transaction merging; typed native/Plutus V1–V4 script-witness inspection and attachment; complete typed bootstrap/data/redeemer sets and native commitments/assembly implemented; native draft lookups, spending reassociation and deferred payload hooks implemented; entity-based reassociation for all seven purposes is integrated in `Building`; native encrypted wallets, public derivation and checked top-level/subtransaction signing implemented |
 | Metadata and auxiliary data | All metadata forms, scripts, auxiliary-data encoding/hash and body commitment | Native metadata forms and label maps, native/Plutus V1–V4 auxiliary scripts, exact hash and checked attachment; explicit metadata/pair/tagged encoding selection implemented; native parse limits noted below |
-| Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material and native certificate indices; MIR signed adjustments are unsupported by the pinned C API |
+| Staking and pools | All certificate variants, registration/deregistration, delegation and combinations, pool registration/retirement, relays/metadata/owners, reward withdrawals and applicable BLS fields | Native key/script reward accounts and checked withdrawal maps; all nineteen native certificate alternatives, pool parameters/owners/relays/metadata, public BLS material, signed MIR adjustments and native certificate indices |
 | Governance | DReps, committee credentials, anchors, constitution, all governance actions, votes, proposals, deposits/refunds, treasury/donations and parameter changes | DReps, anchors, committee/DRep certificates, all voters/votes, checked voting maps and native voter indices; all seven actions, proposals, constitutions and all 56 sparse update fields implemented |
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; Blockfrost acquisition for protocol 9–10 implemented; broader protocol/era service rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; whole-batch preparation/evaluation convergence and per-level deferred hooks are implemented in `Building` |
@@ -78,7 +79,7 @@ This is a construction slice, not closure of the full component-API rows.
 | Coin/multi-asset value and mint maps; `cardano_value_new/from_cbor/to_cbor` and `cardano_multi_asset_new/from_cbor/to_cbor` | `Value.ofList`, `quantity`, arithmetic, `checkOutput`, `toOutputCbor`, `toMintCbor` | Aggregation/zero removal, signed limits, canonical policy/name ordering, native output and mint parsing; `quantity_add` and `checkOutput_sound`; native output/mint semantic decoding and checked getter snapshots |
 | Output arrays/maps and datum tags 0/1; `cardano_transaction_output_from_cbor` / `to_cbor` | `Output.create`, `toCbor`, `toLegacyCbor`, `toNativeCbor`, `checkNativeEncoding` | Full rich-output fixture, legacy conversion, all datum/reference combinations, truncation/trailing failures; output quantity/payment-header proofs and a checked native-result equality; `Output.ofCbor` and exact `EncodedOutput` imports |
 | Native script kinds 0–6 (including require guard); native variant constructors/getters; `cardano_script_from_cbor` / `get_hash` | `NativeScript` and `Script.ofNative` | All constructors, nested scripts, 64-bit threshold/slot boundaries, independent signature-script hash; semantic decoding and exact imported script hashes |
-| Script language tags 1–4 | `PlutusVersion`, `Script.ofPlutus`, `view`, `toCbor`, `hash` | Independent language-discriminated hashes and reference-output round trips for every version; semantic decoding implemented; native transaction evaluation and parameter application are implemented; standalone VM operations remain open |
+| Script language tags 1–4 | `PlutusVersion`, `Script.ofPlutus`, `view`, `toCbor`, `hash` | Independent language-discriminated hashes and reference-output round trips for every version; semantic decoding, native transaction evaluation, parameter application and standalone script execution are implemented |
 | Plutus constructors 121–127 / 1280–1400 / 102; maps/lists/integers/bytes; `cardano_plutus_data_new_*`, `from_cbor`, `to_cbor`, typed getters and `cardano_blake2b_compute_hash` | `PlutusData.toCbor`, `EncodedPlutusData.ofData`, `ofCbor`, `toCbor`, `hash` | Independent vectors, arbitrary signed bignums, 64-byte chunks, preserved nonminimal identity, malformed imports; `PlutusData.ofCbor` and `EncodedPlutusData.toData` semantic views |
 
 ### Native transaction construction
@@ -386,7 +387,7 @@ historical frame selection are implemented in the corresponding sections below.
 | `cardano_pool_params_new`, BLS setter, all field getters and embedded-group codecs | `PoolParameters.Config/create/ofCborGroup/toCborGroup`, `view` | All ten semantic fields, nine/ten-item native group, explicit-null BLS import preserved but normalized on reconstruction, reward-address preflight, UInt64 amounts |
 | `cardano_pool_registration_cert_new/get_params`, generic certificate constructor | `CertificateView.poolRegistration`, `Certificate.create/ofCbor` | Legacy and BLS-extended vectors, exact nonminimal imports, complete body assembly and certificate purpose lookup |
 | `cardano_mir_to_pot_cert_new` and getters | `MirView.toOtherPot`, `Mir.create/ofCbor/toCbor` | Reserves/treasury sources, zero through UInt64 maximum; no authority or accounting-state claim |
-| `cardano_mir_to_stake_creds_cert_new/insert/get_key_value_at` | `MirRewards.ofList/total`, `MirView.toStakeCredentials` | Unique key/script credentials, exact indexed observations, pure uniqueness proof and unbounded sum; negative adjustments rejected by native UInt64 codec |
+| `cardano_mir_to_stake_creds_cert_new/insert_delta/get_delta_at` | `MirRewards.ofList/total`, `MirView.toStakeCredentials` | Unique key/script credentials, exact signed indexed observations, pure uniqueness proof and unbounded sum; adjustment bounds −2^64 through 2^64−1 |
 | `cardano_mir_cert_new_to_other_pot/new_to_stake_creds`, typed casts, generic certificate constructor | `CertificateView.mir` | Both alternatives in full certificates/bodies, exact imported bytes and typed views |
 
 `Tests/Pools.lean` contains literal constructor vectors, each truncated prefix,
@@ -397,7 +398,7 @@ privacy suite checks every new private constructor and record-update boundary.
 `BuildPoolRegistration` is the twelfth clean/package consumer workflow; both its
 legacy and extended paths are exercised. All fixtures are public synthetic data.
 Validation is offline Linux x86_64. Textual IP utilities, era/state checks and
-native signed-MIR support are not inferred from these construction bindings.
+ledger authority or pot sufficiency are not inferred from these construction bindings.
 
 ## Proposal and protocol-update implementation evidence
 
@@ -872,7 +873,7 @@ Byron workflow and native limitations remain open. Validation remains offline Li
    Blockfrost queries, chain-state refresh and explicit build/sign/submit/confirm
    integration. Remote hosted evaluation and later service eras remain in group 4.
 4. Parity completion: address/IP primitives, parameter application and explicit
-   historical encodings are implemented in the current group. Standalone VM,
+   historical encodings and standalone program execution are implemented.
    Byron workflows, key utilities, remote evaluation, native limitations and
    additional platform coverage remain required (see the current gap list below).
 
@@ -943,7 +944,7 @@ intra-batch references to outputs absent from the provider are not resolved here
 Blockfrost protocol majors 9–10 are the supported parameter schema. The native
 example evaluation/JSON encoder is not included in the validated plugin, so remote
 evaluation remains an explicit parity gap. Later service-era fields, remaining
-native/historical encoding constraints, Byron workflows, standalone VM and key
+native/historical encoding constraints, Byron workflows, standalone VM introspection and key
 utilities remain group 4; this grouped PR does not redefine those goals away.
 
 `Tests.Workflow`, `Tests.Hosted`, private-constructor/kernel checks and the 25th
@@ -956,13 +957,13 @@ service, funded wallet or hardware signer is exercised.
 
 | Native boundary | Public Lean API | Evidence and limits |
 | --- | --- | --- |
-| Base/enterprise/pointer/reward `*_from_credentials`, `*_from_address` and getters | `AddressView`, `Address.create/inspect`, `StakePointer.checkNative` | Both networks and credential kinds, independent header/byte vectors, pointer zero/127/128/16384/UInt32-max boundaries, exact constructor/getter roundtrip; proved copied width bound |
+| Base/enterprise/pointer/reward `*_from_credentials`, `*_from_address` and getters | `AddressView`, `Address.create/inspect` | Both networks and credential kinds, independent header/byte vectors, pointer zero/127/128/16384/UInt32-max/UInt32+1/UInt64-max boundaries for all three coordinates, exact constructor/getter/text roundtrip |
 | Byron root/type/attributes factories and getters | `ByronKind`, `ByronAttributes`, `.byron` | All three kinds, optional UInt32 magic, encrypted path lengths 0/1/64 and rejected 65; root derivation and spending authority are not established |
 | Native address parser/display | `Address.ofBytes/ofString` | Reject serialization changes instead of accepting native truncation; text accepts canonical display or case-only Bech32 differences |
 | `cardano_ipv4/ipv6_from_string/new/get_string/get_bytes` | `IPv4/IPv6.ofString/toString` | Literal byte vectors, malformed/NUL/port rejection, native display roundtrip; IPv6 requires eight four-digit groups and rejects compressed forms |
 | `cardano_uplc_apply_params_to_script` | `Script.applyParameters` | Pinned binding-corpus vectors, V1–V4 version preservation, empty/multiple/bignum/byte parameters, sequential ordering and malformed program rejection; 64 parameters and 1 MiB input/output bounds; no VM execution |
 | Native transaction getters/codecs and CBOR writer | `Transaction.withFrame` | Exact Shelley/mempool/block vectors, script-failure rejection for Shelley, preserved body ID/witness/auxiliary bytes, signatures verify after conversion |
-| Native auxiliary getters/cache control/codecs and CBOR writer | `AuxiliaryData.withEncoding` | Bare metadata, definite metadata/native-script pair and tagged map; explicit field-presence checks, semantic roundtrip and changed commitment hash |
+| Native auxiliary getters/cache control/codecs and CBOR writer | `AuxiliaryData.withEncoding` | Bare metadata, definite or indefinite metadata/native-script pair and tagged map; explicit field-presence checks, semantic roundtrip and changed commitment hash |
 | Native redeemer getters/data/unit codecs and CBOR writer | `Redeemers.withEncoding` | Legacy arrays and maps, all seven purposes, UInt32 construction index boundary, UInt64 budgets, nonminimal data and empty containers; exact data/pointer/budget preservation |
 
 `Tests.Primitives`, signed-frame regressions in `Tests.Wallet` and the 26th
@@ -975,19 +976,17 @@ era compatibility. Native conformance is separate from kernel-checked facts.
 
 ### Current gaps retained in scope
 
-- Standalone VM/program execution APIs; parameter application is only a syntax operation.
-- Remaining key utilities and nonempty BIP39 derivation passwords; Byron root
+- Standalone VM introspection beyond the public program evaluator; transaction
+  context and ledger acceptance remain caller responsibilities.
+- Remaining key utilities; Byron root
   derivation, signing, fee estimation and complete balancing workflows. Scoped
   entropy/normal-key seed generation and English mnemonic recovery are implemented.
 - Blockfrost remote evaluation and protocol majors beyond the validated 9–10
   schema; live-network validation and asynchronous cancellation.
-- Native pointer addresses: public UInt64 fields feed a UInt32 internal codec.
-  Construction rejects wider values; direct address imports reject changed bytes.
-  This does not repair normalization inside every other native component parser.
-- Native signed MIR adjustments and indefinite historical auxiliary-pair parsing;
-  native empty-field, duplicate/coalescing and normalization limits documented
-  in the individual component sections. Newly constructed redeemer indices are
-  limited to UInt32 by the pinned native serializer, despite UInt64 API fields.
+- Further historical-encoding conformance across nested transaction components.
+  Pointer addresses and signed MIR maps now use rc.8's full native ranges, and
+  indefinite auxiliary pairs are accepted. Redeemer indices remain limited to
+  the ledger's UInt32 range.
 - Full authorization completeness, chain-state accounting rules and broader
   platform/era validation. Linux arm64 development and Linux x86_64 CI coverage
   do not establish native macOS or Windows support.
@@ -997,9 +996,8 @@ rejection of unsupported input does not close the corresponding gap.
 
 ### Upstream repair groups
 
-The pinned rc.7 library remains unchanged. These upstream changes require review,
-a new native release, a verified pin update and Lean adapter/conformance work
-before the corresponding limitations above can be removed:
+The following native repairs are included in the verified rc.8 pin. Lean adapter
+and conformance work remains for capabilities not listed as implemented below:
 
 - [cardano-c #228](https://github.com/Biglup/cardano-c/pull/228): UInt64 pointer
   codecs, signed MIR accessors, indefinite historical auxiliary pairs, consistent
@@ -1008,8 +1006,9 @@ before the corresponding limitations above can be removed:
   missing capability.
 - [cardano-c #230](https://github.com/Biglup/cardano-c/pull/230): an
   owned public standalone-evaluation boundary and a software-wallet factory with
-  separate BIP39 derivation and storage passwords. The new wallet format preserves
-  existing version-1 wallets and uses version 2 for encrypted derived roots.
+  separate BIP39 derivation and storage passwords. The wallet adapter below
+  supports version-2 derived roots; `StandaloneEvaluation.evaluate` binds the public
+  owned result, including separate script outcome, spent units and encoding errors.
 
 Mnemonic words are English-only by project policy. Additional wordlists are not
 part of either group or of the remaining parity backlog.
@@ -1031,16 +1030,32 @@ files and prints only public testnet addresses. `Tests.Recovery` creates synthet
 material at runtime in a temporary directory; generated-entropy tests compare
 public identities and verify signatures without reading random secrets into Lean.
 The adapter wipes owned buffers and pointer arrays on all paths, including native
-checksum failure after a partial output. The pinned native BIP39 implementation
-retains unwiped internal stack copies; no complete process-memory erasure guarantee
-is claimed. Existing OS/swap/crash and application-file limitations still apply.
+checksum failure after a partial output. rc.8 wipes native BIP39 conversion
+temporaries; no complete process-memory erasure guarantee is claimed. Existing
+OS/swap/crash and application-file limitations still apply.
 
 A supplied extended key is assumed to be account-level; its derivation depth is
 not encoded in `ExtendedPublicKey`. Address convenience methods do not prove wallet
 ownership, stake registration or chain availability. Native storage encryption
-uses the supplied password; BIP32 root derivation still uses the handler's empty
-BIP39 password. Mnemonic support is intentionally English-only; other wordlists
+uses the supplied storage password. `Wallet.fromEntropyWithPassphrase` and
+`Wallet.fromMnemonicFileWithPassphrase` accept a separate scoped 1–128-byte BIP39
+derivation passphrase and return version-2 envelopes; the original factories retain
+empty-passphrase version-1 behavior. Mnemonic support is intentionally English-only; other wordlists
 are outside project scope. Extended-key generation beyond existing native
-derivation, Byron workflows and standalone VM bindings remain in scope.
-The VM implementation in the pinned source is under internal `lib/src/uplc` headers,
-not the installed public API; exposing it requires a separately audited boundary.
+derivation and Byron workflows remain in scope.
+
+## Standalone script evaluation
+
+| Native boundary | Lean API | Evidence and limits |
+| --- | --- | --- |
+| `cardano_script_evaluate` | `StandaloneEvaluation.evaluate` | Explicit Plutus V1–V4 language, protocol major, matching cost model, ordered encoded data arguments and Int64 CPU/memory limits; no implicit defaults or transaction context |
+| `cardano_script_evaluation_get_status/get_spent` | `StandaloneEvaluation.Result` | Native success, failure and budget exhaustion remain separate from host errors; spent units are copied before reference release |
+| `cardano_script_evaluation_to_cbor` | `Result.encodedResult` | Successful result encoding or a separate encoding error; failed scripts have no encoded value |
+
+The adapter owns and releases the model map, selected model, argument list and
+elements, native result and encoded buffer. Native argument and result snapshots
+are copied before release. Conformance uses public native unit, error and identity
+program fixtures, bad protocol/model/budget cases and Valgrind ownership checks.
+The evaluator does not apply transaction script context or enforce the ledger's
+V3/V4 unit-result condition. Successful FFI execution is not a proof of native
+correctness or ledger acceptance.

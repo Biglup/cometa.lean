@@ -239,6 +239,41 @@ cleanup:
   return code == CARDANO_SUCCESS ? lean_io_result_mk_ok(result) : native_error(code);
 }
 
+/* Borrow three scoped handles, copy under their locks, and wipe every local
+ * plaintext buffer after the native factory has encrypted the derived root. */
+LEAN_EXPORT lean_obj_res
+cometa_lean_wallet_create_with_derivation(b_lean_obj_arg entropy, b_lean_obj_arg derivation, b_lean_obj_arg password)
+{
+  byte_t                        material[128] = { 0 };
+  byte_t                        phrase[128]   = { 0 };
+  size_t                        material_size = 0;
+  size_t                        phrase_size   = 0;
+  cometa_passphrase             pass          = { { 0 }, 0 };
+  cardano_secure_key_handler_t* handler       = NULL;
+  lean_object*                  result        = NULL;
+  cardano_error_t               code          = CARDANO_SUCCESS;
+
+  WTRY(secret_copy(entropy, material, &material_size));
+  WTRY(secret_copy(derivation, phrase, &phrase_size));
+  WTRY(secret_copy(password, pass.bytes, &pass.size));
+  if (material_size < 16 || material_size > 32 || material_size % 4 != 0)
+  {
+    code = CARDANO_ERROR_INVALID_ARGUMENT;
+    goto cleanup;
+  }
+
+  WTRY(cardano_software_secure_key_handler_new_with_bip39_passphrase(
+    material, material_size, phrase, phrase_size, pass.bytes, pass.size, wallet_passphrase, &handler));
+  WTRY(wallet_serialize(handler, &result));
+
+cleanup:
+  cardano_secure_key_handler_unref(&handler);
+  secret_wipe(material, sizeof(material));
+  secret_wipe(phrase, sizeof(phrase));
+  secret_wipe(&pass, sizeof(pass));
+  return code == CARDANO_SUCCESS ? lean_io_result_mk_ok(result) : native_error(code);
+}
+
 LEAN_EXPORT lean_obj_res
 cometa_lean_wallet_import(b_lean_obj_arg bytes)
 {

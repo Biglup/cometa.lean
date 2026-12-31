@@ -19,7 +19,7 @@ import Cometa.Secret
 import Cometa.Hash
 
 /-! Encrypted native software wallets and public derivation. The wallet password
-protects storage; the pinned BIP32 handler uses an empty BIP39 derivation password.
+protects storage; root derivation can use a separate BIP39 passphrase.
 Scoped mnemonic recovery, entropy generation and explicit file export are provided
 by `Cometa.Recovery`; this module retains only encrypted/public observations. -/
 namespace Cometa
@@ -118,6 +118,16 @@ borrowed from scoped native buffers; the caller owns their source files. -/
 def fromEntropy (entropy password : Secret) : EIO Error Wallet := do
   return ⟨← (Internal.walletCreate 0 entropy password).adapt (.native "Wallet.fromEntropy")⟩
 
+/-- Encrypt a BIP32 root derived from 16/20/24/28/32-byte BIP39 entropy and a
+separate 1–128-byte derivation passphrase. All three inputs must be live scoped
+secrets; their plaintext stays in native memory and is wiped after the call.
+Derivation bytes are passed verbatim; the caller handles any normalization.
+The version-2 envelope is readable by this native release, but not older readers.
+Use `fromEntropy` for an empty derivation passphrase and a version-1 envelope. -/
+def fromEntropyWithPassphrase (entropy derivation password : Secret) : EIO Error Wallet := do
+  return ⟨← (Internal.walletCreateWithDerivation entropy derivation password)
+    |>.adapt (.native "Wallet.fromEntropyWithPassphrase")⟩
+
 /-- Encrypt a raw 32-byte normal or 64-byte extended Ed25519 private key.
 Both key and password must be live scoped handles. -/
 def fromEd25519 (key password : Secret) (extended : Bool := false) : EIO Error Wallet := do
@@ -131,7 +141,7 @@ def publicKey (wallet : Wallet) (password : Secret) : EIO Error PublicKey := do
     |>.adapt (.native "Wallet.publicKey"))
 
 /-- Native hardened account derivation for a BIP32 wallet, copying only public
-bytes. The wallet password encrypts storage, not BIP39 root derivation. -/
+bytes. Supply the storage password used at wallet creation. -/
 def accountKey (wallet : Wallet) (password : Secret) (path : AccountPath := {}) :
     EIO Error ExtendedPublicKey := do
   let indices ← EIO.ofExcept path.indices

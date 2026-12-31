@@ -146,6 +146,37 @@ private def generated (directory passwordFile : System.FilePath) : IO Unit := do
         let _ ← raw.publicKey password
         pure ()
 
+private def derivationPassphrase (directory passwordFile : System.FilePath) : IO Unit := do
+  let entropyFile := directory / "derivation-entropy"
+  let derivationFile := directory / "derivation-passphrase"
+  let wrongFile := directory / "wrong-storage-password"
+  let mnemonicFile := directory / "derivation-mnemonic"
+  IO.FS.writeBinFile entropyFile ⟨Array.replicate 16 0⟩
+  IO.FS.writeFile derivationFile "synthetic derivation phrase"
+  IO.FS.writeFile wrongFile "wrong password"
+  native <| Secret.withFile entropyFile fun entropy => entropy.writeMnemonicFile mnemonicFile
+  native <| Secret.withFile passwordFile fun password =>
+    Secret.withFile derivationFile fun derivation => do
+      let legacy ← Secret.withFile entropyFile fun entropy => Wallet.fromEntropy entropy password
+      let derived ← Secret.withFile entropyFile fun entropy =>
+        Wallet.fromEntropyWithPassphrase entropy derivation password
+      check (legacy.toEncrypted.data[4]? == some 1 && derived.toEncrypted.data[4]? == some 2)
+        "encrypted wallet format version"
+      let restored ← Wallet.ofEncrypted derived.toEncrypted
+      let mnemonic ← Wallet.fromMnemonicFileWithPassphrase mnemonicFile derivation password
+      let legacyKey ← legacy.accountKey password
+      let derivedKey ← restored.accountKey password
+      check (derivedKey.bytes != legacyKey.bytes) "derivation passphrase did not change the root"
+      check ((← mnemonic.accountKey password).bytes == derivedKey.bytes) "mnemonic passphrase changed the root"
+      let closedEntropy ← Secret.withFile entropyFile pure
+      reject (Wallet.fromEntropyWithPassphrase closedEntropy derivation password) "closed entropy accepted"
+      let closedDerivation ← Secret.withFile derivationFile pure
+      Secret.withFile entropyFile fun entropy =>
+        reject (Wallet.fromEntropyWithPassphrase entropy closedDerivation password)
+          "closed derivation passphrase accepted"
+      Secret.withFile wrongFile fun wrong =>
+        reject (restored.accountKey wrong) "wrong storage password accepted"
+
 /-- Run offline native recovery, file lifecycle, revocation and address checks. -/
 def run : IO Unit := IO.FS.withTempDir fun directory => do
   let password := directory / "password"
@@ -153,5 +184,6 @@ def run : IO Unit := IO.FS.withTempDir fun directory => do
   roundtrips directory password
   failures directory password
   generated directory password
+  derivationPassphrase directory password
   IO.println "Scoped entropy, mnemonic recovery, exclusive export and wallet address checks passed"
 end Tests.Recovery

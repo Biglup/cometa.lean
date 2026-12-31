@@ -30,23 +30,23 @@ from pathlib import Path
 
 # DEFINITIONS -----------------------------------------------------------------
 
-VERSION = "2.0.0-rc.7"
+VERSION = "2.0.0-rc.8"
 ARTIFACTS = {
     ("Linux", "x86_64"): (
         "linux-x86_64-gcc",
-        "8577844997cdd7ec9e3982e22bd2db5f75ec4e58cb8b39684eefd22cb1b981a6",
+        "e686c9d61bf529a00019eb422a561f85e340b3983ff709a676082c6bb7720661",
     ),
     ("Linux", "aarch64"): (
         "linux-arm64-gcc",
-        "92a6c2b5980764fe659b4e2df5e59f31eee869d8ad97297658802343b03c050f",
+        "8863dc4be97b40aa46c39000f356cbecc620f8f59f203062dc61736d8d14e185",
     ),
     ("Darwin", "arm64"): (
         "macos-arm64-gcc",
-        "2925c07a70e305067b16cdc4488ee6e2a8d200f3c6e676c8f2593b5afcd9515c",
+        "a8924b8a1efb85c4408ff998abfe483e0eae65d0dfa070005d56ef51715fc03b",
     ),
     ("Darwin", "x86_64"): (
         "macos-x86_64-gcc",
-        "e8a78793c423978e8fa4585febb87d478fb9268e1ed6720b3b1cb05003d72434",
+        "3cedf7042685f6738273944eacac6e0539da7ebed8d7850d50f1a584f6f3556c",
     ),
 }
 

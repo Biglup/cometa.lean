@@ -20,7 +20,7 @@ import Cometa.AddressConstruction
 
 /-! Scoped BIP39 recovery and wallet-derived addresses. Mnemonic text and generated
 entropy stay in native storage; explicit exports persist plaintext files. Storage
-passwords do not act as BIP39 derivation passwords. No chain query is performed. -/
+and BIP39 derivation passwords are separate. No chain query is performed. -/
 namespace Cometa
 
 -- ENTROPY CHOICES ------------------------------------------------------------
@@ -64,8 +64,7 @@ def withGenerated (size : EntropySize) (action : Secret → EIO Error α) : EIO 
 /-- Read an English BIP39 phrase from a regular file of at most 256 bytes directly
 in native code. Accept lowercase words separated by ASCII space/tab/CR/LF; validate
 word count, vocabulary and checksum through cardano-c. The file is not removed.
-Only decoded entropy enters the scoped handle; it is revoked on every exit.
-The pinned native converter does not wipe all of its internal stack temporaries. -/
+Only decoded entropy enters the scoped handle; it is revoked on every exit. -/
 def withMnemonicFile (path : System.FilePath) (action : Secret → EIO Error α) : EIO Error α := do
   let secret ← (Internal.secretMnemonic path.toString).adapt (.native "Secret.withMnemonicFile")
   try action secret
@@ -82,7 +81,7 @@ def writeFile (secret : Secret) (path : System.FilePath) : EIO Error Unit :=
 /-- Export valid 16/20/24/28/32-byte entropy as lowercase English BIP39 words,
 separated by single spaces with a final newline. Uses the same exclusive 0600
 creation and failure semantics as `writeFile`; mnemonic text never enters Lean.
-Explicitly persists recovery material. Native converter stack wiping is incomplete. -/
+Explicitly persists recovery material. -/
 def writeMnemonicFile (secret : Secret) (path : System.FilePath) : EIO Error Unit :=
   (Internal.secretExport secret path.toString true).adapt (.native "Secret.writeMnemonicFile")
 end Secret
@@ -93,6 +92,13 @@ phrase or entropy to Lean. The password protects storage; root derivation uses t
 native handler's empty BIP39 password. Input-file lifecycle remains caller-owned. -/
 def fromMnemonicFile (path : System.FilePath) (password : Secret) : EIO Error Wallet :=
   Secret.withMnemonicFile path fun entropy => fromEntropy entropy password
+
+/-- Import an English mnemonic file with a separate scoped BIP39 derivation
+passphrase. The storage password encrypts the resulting version-2 wallet.
+The derivation passphrase is supplied as a live native secret handle. -/
+def fromMnemonicFileWithPassphrase (path : System.FilePath) (derivation password : Secret) :
+    EIO Error Wallet :=
+  Secret.withMnemonicFile path fun entropy => fromEntropyWithPassphrase entropy derivation password
 end Wallet
 
 namespace ExtendedPublicKey
