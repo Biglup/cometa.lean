@@ -19,8 +19,8 @@ import Cometa.NativeProvider
 
 /-! Optional Blockfrost plugin using pinned native provider/parser sources and a
 bounded libcurl transport. Build it with `scripts/build-blockfrost.py`. No service
-is contacted until a provider operation runs. Remote evaluation is unsupported;
-use the native evaluator or an explicit separate evaluator. -/
+is contacted until a provider operation runs. Remote evaluation uses the provider's
+scoped HTTP budget and explicit resolved UTxOs. -/
 namespace Cometa.Blockfrost
 
 -- CONFIGURATION -------------------------------------------------------------
@@ -49,9 +49,9 @@ the scope budget. No HTTP retries or redirection occurs; errors exclude service
 response text and credentials. Input resolution verifies current address UTxOs,
 not just historical transaction outputs. Parameters support protocol majors 9–10. Confirmation has a 300000 ms upper bound.
 
-Remote evaluation is deliberately absent: the pinned example's additional-UTxO
-JSON encoder is outside this backend's validated scope. Generic native factories may expose
-that capability independently; `Workflow` uses an explicit evaluator. -/
+Remote evaluation accepts resolved outputs with ADA, native assets, datum hashes,
+inline data and Plutus V1–V3 reference scripts. Native and Plutus V4 reference
+scripts are rejected. `Workflow` still takes an explicit evaluator. -/
 def withProvider (config : Config) (credential : Secret) (action : Provider → EIO Error α) : EIO Error α := do
   unless config.requestTimeoutMs > 0 && config.requestTimeoutMs ≤ 300000 &&
       config.maximumRequests > 0 && config.maximumRequests ≤ 8192 &&

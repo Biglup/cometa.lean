@@ -96,11 +96,7 @@ def patch_source(root: Path) -> list[Path]:
 
 """ + text[pos:]
     text = text.replace("    return CARDANO_ERROR_ELEMENT_NOT_FOUND;", "    *utxo = NULL; return CARDANO_SUCCESS;")
-    text = replace_function(text, "evaluate_transaction", """static cardano_error_t
-    evaluate_transaction(cardano_provider_impl_t* impl, cardano_transaction_t* tx,
-      cardano_utxo_list_t* inputs, cardano_redeemer_list_t** result)
-    { (void)impl; (void)tx; (void)inputs; (void)result; return CARDANO_ERROR_NOT_IMPLEMENTED; }
-    """)
+    text = replace_function(text, "evaluate_transaction", (ROOT / "providers/blockfrost_evaluate.inc").read_text())
     text = text.replace('    cardano_utils_set_error_message(provider_impl, "Invalid JSON response");',
                         '    cardano_json_object_unref(&parsed_json);\n    cardano_utils_set_error_message(provider_impl, "Invalid JSON response");')
     text = text.replace("cardano_json_object_array_get(parsed_json, 0)", "cardano_json_object_array_get_ex(parsed_json, 0)")
@@ -142,7 +138,8 @@ def patch_source(root: Path) -> list[Path]:
     shutil.copyfile(ROOT / "providers/utils.h", examples / "utils/utils.h")
     return [factory, providers / "blockfrost/common/blockfrost_url_builders.c",
             *[path for path in sorted((providers / "blockfrost/parsers").glob("*.c"))
-              if path.name != "blockfrost_tx_eval_parser.c"]]
+              if path.name != "blockfrost_tx_eval_parser.c"],
+            ROOT / "providers/blockfrost_eval_json.c"]
 
 
 def main() -> None:

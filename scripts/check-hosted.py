@@ -33,6 +33,8 @@ MODES = ["params", "badparams", "badmodels", "address", "pagination", "pageerror
          "timeout", "http", "badjson", "missing", "datum", "baddatum", "absentdatum",
          "rewards", "resolve", "spent", "confirm", "pending", "submit", "wrongid",
          "asset", "nft", "absentnft", "script", "badscript", "exception"]
+MODES += ["eval", "evalasset", "evalref", "evalhash", "evalnative", "evalmissing",
+          "evalextra", "evalpointer", "evalnegative", "evalfailure", "evalover", "evalbadjson", "evalhttp"]
 
 
 def parameters() -> dict:
@@ -140,6 +142,52 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         self.requests.append(self.path)
         data = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        if self.path == "/utils/txs/evaluate/utxos":
+            if self.headers.get("project_id") != TOKEN or self.headers.get("Content-Type") != "application/json":
+                self.failures.append("evaluation headers mismatch")
+            try:
+                request = json.loads(data)
+                inputs = request["additionalUtxoSet"]
+                if set(request) != {"cbor", "additionalUtxoSet"} or len(bytes.fromhex(request["cbor"])) == 0:
+                    self.failures.append("evaluation transaction encoding mismatch")
+                if len(inputs) != 1 or inputs[0][0] != {"id": "00" * 32, "index": 0}:
+                    self.failures.append("evaluation UTxO reference mismatch")
+                output_value = inputs[0][1]
+                if output_value["value"]["ada"]["lovelace"] != 5000000:
+                    self.failures.append("evaluation UTxO output mismatch")
+                if self.mode == "evalhash":
+                    if len(output_value["datumHash"]) != 64 or "datum" in output_value:
+                        self.failures.append("evaluation datum hash mismatch")
+                elif output_value["datum"] != "182a":
+                    self.failures.append("evaluation inline datum mismatch")
+                if self.mode == "evalasset" and output_value["value"]["01" * 28]["41"] != 2:
+                    self.failures.append("evaluation asset mismatch")
+                if self.mode == "evalref" and output_value["script"]["language"] != "plutus:v3":
+                    self.failures.append("evaluation reference script mismatch")
+            except (KeyError, IndexError, TypeError, ValueError) as error:
+                self.failures.append("malformed evaluation request: " + type(error).__name__)
+            if self.mode == "evalnative":
+                self.failures.append("unsupported native script reached HTTP")
+            if self.mode == "evalhttp":
+                self.respond(429, {"message": TOKEN})
+            elif self.mode == "evalbadjson":
+                self.respond(200, {"result": []})
+            elif self.mode == "evalfailure":
+                self.respond(200, {"result": {"EvaluationFailure": {}}})
+            else:
+                budgets = {"spend:0": {"memory": 17, "steps": 23}}
+                if self.mode == "evalmissing":
+                    budgets = {}
+                elif self.mode == "evalextra":
+                    budgets["mint:0"] = {"memory": 1, "steps": 1}
+                elif self.mode == "evalpointer":
+                    budgets = {"spend:+0": budgets["spend:0"]}
+                elif self.mode == "evalnegative":
+                    budgets["spend:0"]["memory"] = -1
+                elif self.mode == "evalover":
+                    budgets["spend:0"]["memory"] = 1001
+                self.respond(200, {"result": {"EvaluationResult": budgets}})
+            return
         # Native empty body {0: [], 1: [], 2: 0}, outer [body, {}, true, null].
         expected = bytes.fromhex("84a300d901028001800200a0f5f6")
         if self.path != "/tx/submit" or self.headers.get("project_id") != TOKEN or data != expected:
