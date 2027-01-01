@@ -35,7 +35,7 @@ limitations under the License.
 # Cometa.lean
 
 Native Cardano transaction construction and inspection for Lean 4.
-The native adapter uses cardano-c **2.0.0-rc.8**; the toolchain is pinned to
+The native adapter uses cardano-c **2.0.0-rc.9**; the toolchain is pinned to
 **Lean 4.36.0**.
 
 The API constructs typed ledger components, complete witnesses and contextual

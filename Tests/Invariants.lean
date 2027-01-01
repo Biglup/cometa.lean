@@ -162,7 +162,7 @@ example (left right : InputSet)
 
 -- INTERPRETER ---------------------------------------------------------------
 
-/-- info: "2.0.0-rc.8" -/
+/-- info: "2.0.0-rc.9" -/
 #guard_msgs in
 #eval nativeVersion
 

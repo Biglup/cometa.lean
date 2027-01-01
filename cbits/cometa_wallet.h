@@ -428,6 +428,69 @@ cleanup:
   return code == CARDANO_SUCCESS ? lean_io_result_mk_ok(result) : native_error(code);
 }
 
+/* Sign exact bytes through an encrypted handler. The password copy and every
+ * native key reference are scoped to this call; only public bytes reach Lean. */
+LEAN_EXPORT lean_obj_res
+cometa_lean_wallet_sign_message(b_lean_obj_arg bytes, b_lean_obj_arg password, b_lean_obj_arg message, b_lean_obj_arg path)
+{
+  cometa_passphrase                pass          = { { 0 }, 0 };
+  const cometa_passphrase*         previous      = active_passphrase;
+  cardano_secure_key_handler_t*    handler       = NULL;
+  cardano_ed25519_public_key_t*    key           = NULL;
+  cardano_ed25519_signature_t*     signature     = NULL;
+  cardano_derivation_path_t        native_path   = { 0 };
+  const cardano_derivation_path_t* selected_path = NULL;
+  lean_object*                     result        = NULL;
+  cardano_error_t                  code          = CARDANO_SUCCESS;
+  size_t                           path_size     = lean_array_size(path);
+  size_t                           message_size  = lean_sarray_size(message);
+  static const byte_t              empty_message = 0;
+  const byte_t*                    message_data  = message_size == 0 ? &empty_message : lean_sarray_cptr(message);
+
+  if (message_size > 1048576 || (path_size != 0 && path_size != 5))
+    return native_error(CARDANO_ERROR_INVALID_ARGUMENT);
+
+  if (path_size == 5)
+  {
+    uint32_t indices[5];
+    code = wallet_indices(path, indices, 5);
+    if (code != CARDANO_SUCCESS)
+      return native_error(code);
+
+    native_path   = (cardano_derivation_path_t) { indices[0], indices[1], indices[2], indices[3], indices[4] };
+    selected_path = &native_path;
+  }
+
+  code = secret_copy(password, pass.bytes, &pass.size);
+
+  if (code == CARDANO_SUCCESS)
+  {
+    active_passphrase = &pass;
+    code              = wallet_deserialize(bytes, &handler);
+  }
+
+  if (code == CARDANO_SUCCESS)
+    code = cardano_secure_key_handler_sign_data(handler, message_data, message_size, selected_path, &key, &signature);
+
+  if (code == CARDANO_SUCCESS)
+  {
+    if (key == NULL || signature == NULL)
+      code = CARDANO_ERROR_MEMORY_ALLOCATION_FAILED;
+    else
+      result = owned_pair(
+        copy_bytes(cardano_ed25519_public_key_get_data(key), cardano_ed25519_public_key_get_bytes_size(key)),
+        copy_bytes(cardano_ed25519_signature_get_data(signature), cardano_ed25519_signature_get_bytes_size(signature)));
+  }
+
+  cardano_ed25519_signature_unref(&signature);
+  cardano_ed25519_public_key_unref(&key);
+  cardano_secure_key_handler_unref(&handler);
+  active_passphrase = previous;
+  secret_wipe(&pass, sizeof(pass));
+
+  return code == CARDANO_SUCCESS ? lean_io_result_mk_ok(result) : native_error(code);
+}
+
 /* PUBLIC KEYS AND SUBTRANSACTION ATTACHMENT *********************************/
 
 LEAN_EXPORT lean_obj_res

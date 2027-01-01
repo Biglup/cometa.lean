@@ -94,7 +94,7 @@ clang-format-18 --dry-run --Werror cbits/cometa_lean.c cbits/cometa_components.h
 ```
 
 Lake runs native preparation before compiling the adapter. It downloads cardano-c
-**2.0.0-rc.8**, verifies the archive SHA256, and checks the cached library and headers
+**2.0.0-rc.9**, verifies the archive SHA256, and checks the cached library and headers
 on later builds. Concurrent builds serialize installation through a package-local
 lock; a failed download or verification leaves the previous installation intact.
 
@@ -144,7 +144,7 @@ has valid GitHub source links; no hosted documentation deployment is claimed.
 
 ## Native boundary and provenance
 
-Native release revision: `0170d432c9710555ca0581d4eda9101e314d982f` (cardano-c v2.0.0-rc.8).
+Native release revision: `089c543a0d1389ced29549d29db4aa328d822e4d` (cardano-c v2.0.0-rc.9).
 The original adapter audit baseline is `a6f659d780f17b60ebafa170af919cca8173df09`
 (v2.0.0-rc.7); source notes below record that audit and require review for changed APIs.
 The first adapter audits `lib/src/address/address.c` and
@@ -1342,3 +1342,17 @@ cases. Valgrind on the Mac Linux arm64 test executable reports zero invalid memo
 accesses and no definitely lost bytes. The native evaluator does not construct
 script context, enforce the V3/V4 unit-result condition or establish ledger
 acceptance. No live-network behavior is claimed.
+
+## rc.9 encrypted message signing audit
+
+The rc.9 pin is `089c543a0d1389ced29549d29db4aa328d822e4d`.
+`cardano_secure_key_handler_sign_data` borrows the message and optional path;
+it returns owned public-key and signature references and clears partial outputs
+on error. The software callback decrypts only for the call and wipes passphrase
+and decrypted bytes before releasing private keys. The Lean 4.36 generated C call
+takes four borrowed objects with no world argument. The bridge copies the scoped
+password, restores its thread-local callback, releases every native reference,
+and returns only copied public bytes. An empty Lean message uses a non-null byte
+pointer as required by the native API. `Tests.Wallet` covers normal and extended
+Ed25519, legacy entropy and passphrase-derived BIP32 roots, path rejection, wrong
+password, empty and embedded-zero messages, and exact-message verification.
