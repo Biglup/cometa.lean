@@ -1134,7 +1134,10 @@ input resolution checks current unspent outputs, and confirmation uses a bounded
 monotonic deadline. HTTPS is required except explicit loopback HTTP test endpoints;
 redirects are disabled. Budget exhaustion fails without returning partial pages.
 The hosted parameter schema currently supports protocol majors 9–10. Remote
-Blockfrost evaluation is not exposed; use the explicit native/custom evaluator.
+evaluation accepts explicit resolved UTxOs with ADA, native assets, datum hashes,
+inline data and Plutus V1–V3 reference scripts. Native and Plutus V4 reference
+scripts are rejected. Evaluation uses the same scoped HTTP limits and returns
+budgets matched to the transaction's redeemers.
 The optional backend is tested on loopback HTTP, not a live Blockfrost account.
 
 ```sh

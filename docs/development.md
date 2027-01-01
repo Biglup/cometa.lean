@@ -1171,17 +1171,23 @@ pagination failures, optional 404 results, current-unspent resolution, monotonic
 confirmation, borrowed JSON array entries, native-script JSON envelope/hash checks,
 submission JSON cleanup and `coins_per_utxo_size` parameter naming. Production
 JSON/CBOR/address/value/script parsing remains native; there is no Lean codec.
-The native example's evaluation and additional-UTxO encoder are excluded from
-this validated backend. This limitation remains in the parity ledger.
+The native example's unsafe evaluation encoder/parser are excluded. The replacement
+encodes the exact transaction and up to 1024 explicit resolved UTxOs as
+`additionalUtxoSet`, including ADA, native assets, datum hashes, inline data and
+Plutus V1–V3 reference scripts. It rejects unsupported reference-script languages,
+oversized requests and responses, malformed or unmatched redeemer budgets. The
+returned budgets preserve redeemer identity. Evaluation consumes the same scoped
+HTTP request and response limits as other provider operations.
 
 The replacement transport enforces per-request timeout, total scope request count
 and maximum response size, verifies TLS, rejects redirects and removes response
 text from diagnostics. JSON envelope checks reject missing/wrongly typed required
 fields before native example parsers. Protocol majors outside 9–10 fail rather
-than silently omitting newer fields. A loopback fixture tests nine capabilities,
+than silently omitting newer fields. A loopback fixture tests ten capabilities,
 100-item pagination, request/response bounds, HTTP errors, malformed envelopes,
 lookup absence, spent outputs, script/datum association, exact submission bytes,
-wrong IDs and scope revocation after success/failure. No live-service claim is made.
+wrong IDs, remote evaluation budget/error envelopes and scope revocation after
+success/failure. No live-service claim is made.
 
 ```sh
 python3 scripts/build-blockfrost.py

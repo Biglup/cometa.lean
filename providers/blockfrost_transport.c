@@ -326,6 +326,6 @@ cometa_provider_create(uint32_t magic, const uint8_t* config, size_t config_size
   active_config                            = &settings;
   cardano_error_t result                   = create_blockfrost_provider((cardano_network_magic_t)magic, (const char*)credential, credential_size, provider);
   active_config                            = previous;
-  *capabilities                            = 511;
+  *capabilities                            = 1023;
   return result;
 }

@@ -58,7 +58,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit Shelley/mempool/block frame selection implemented |
 | Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native balancing plus whole-batch Plutus/collateral building and conservative per-level key estimates implemented; Byron estimates, authorization completeness and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Native encrypted entropy/raw/extended Ed25519 wallets, BIP32 public derivation, transaction/subtransaction signing, scoped raw/extended Ed25519 message and CIP-8 signing, replaceable/routed signers and revocable secret buffers implemented; scoped OS entropy generation, English BIP39 recovery/export and wallet-derived addresses implemented; Byron-specific paths remain parity work |
-| Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; scoped external native factories, optional bounded Blockfrost queries/submission/confirmation and connected preparation/signing/delivery implemented; Blockfrost remote evaluation and broader service-era support remain open |
+| Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; scoped external native factories, optional bounded Blockfrost queries/evaluation/submission/confirmation and connected preparation/signing/delivery implemented; native and Plutus V4 reference-script evaluation encoding and broader service-era support remain open |
 
 For each row, maintain a per-feature mapping as it is implemented: native symbol
 or schema variant; Lean public constructor/accessor/operation; convenience builder
@@ -871,10 +871,11 @@ Byron workflow and native limitations remain open. Validation remains offline Li
    explicit secret cleanup; supported domain and remaining limits appear below.
 3. Connected workflows: implemented with scoped native factories, bounded
    Blockfrost queries, chain-state refresh and explicit build/sign/submit/confirm
-   integration. Remote hosted evaluation and later service eras remain in group 4.
+   integration. Remote hosted evaluation is now covered in group 4;
+   later service eras remain open.
 4. Parity completion: address/IP primitives, parameter application and explicit
    historical encodings and standalone program execution are implemented.
-   Byron workflows, key utilities, remote evaluation, native limitations and
+   Byron workflows, key utilities, native limitations and
    additional platform coverage remain required (see the current gap list below).
 
 Tests, kernel checks, ownership audits and documentation accompany each group.
@@ -946,8 +947,9 @@ pool/account/contextual state. Shelley payment addresses are required; Byron and
 intra-batch references to outputs absent from the provider are not resolved here.
 
 Blockfrost protocol majors 9–10 are the supported parameter schema. The native
-example evaluation/JSON encoder is not included in the validated plugin, so remote
-evaluation remains an explicit parity gap. Later service-era fields, remaining
+example evaluation/JSON encoder is replaced with bounded request encoding and
+strict redeemer budget association. Native and Plutus V4 reference scripts are
+not encoded for remote evaluation. Later service-era fields, remaining
 native/historical encoding constraints, Byron workflows, standalone VM introspection and key
 utilities remain group 4; this grouped PR does not redefine those goals away.
 
@@ -985,8 +987,9 @@ era compatibility. Native conformance is separate from kernel-checked facts.
 - Remaining key utilities, including encrypted-wallet arbitrary-message access;
   Byron root derivation, signing, fee estimation and complete balancing workflows.
   Scoped entropy/normal-key seed generation and English mnemonic recovery are implemented.
-- Blockfrost remote evaluation and protocol majors beyond the validated 9–10
-  schema; live-network validation and asynchronous cancellation.
+- Blockfrost protocol majors beyond the validated 9–10 schema, native and
+  Plutus V4 reference scripts in remote evaluation, live-network validation
+  and asynchronous cancellation.
 - Further historical-encoding conformance across nested transaction components.
   Pointer addresses and signed MIR maps now use rc.8's full native ranges, and
   indefinite auxiliary pairs are accepted. Redeemer indices remain limited to
