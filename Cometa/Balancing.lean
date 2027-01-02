@@ -15,6 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -/
 
+import Cometa.AddressConstruction
 import Cometa.BatchFee
 import Cometa.Accounting
 import Cometa.CoinSelection
@@ -31,8 +32,8 @@ namespace Cometa.Balancing
 
 /-- Explicit offline balancing context; all resolved outputs and pool state are
 caller assertions. This workflow supports unsigned bodies/batches without
-redeemers or collateral fields; Byron input/change addresses
-are excluded until bootstrap cost bounds are integrated. -/
+redeemers or collateral fields. Top-level public-key Byron spending inputs have
+conservative bootstrap size bounds; change remains a Shelley payment address. -/
 structure Request where
   /-- Immutable transaction draft. Its fee is a lower bound for the final fee. -/
   transaction : Transaction
@@ -69,12 +70,12 @@ structure Observation where
   outputs : List Output
   /-- Declared fee in lovelace. -/
   fee : Nat
-  /-- Native whole-batch fee plus the modeled native/extra key-witness byte charge. -/
+  /-- Native whole-batch fee plus modeled key witnesses and a bootstrap lower bound. -/
   minimumFee : Nat
   /-- Native serialized transaction byte count. -/
   bytes : Nat
-  /-- Serialized bytes plus estimated key-witness bytes, using native discovered
-  key hashes and caller padding. This is not a completeness proof. -/
+  /-- Serialized bytes plus estimated key witnesses and conservative bootstrap
+  space, using native discovered key hashes and caller padding. -/
   estimatedSignedBytes : Nat
   /-- Native minimum-ADA/value-size observations, one per ordinary output. -/
   costs : List CoinSelection.ChangeCost
@@ -151,7 +152,31 @@ private def unsigned (witnesses : WitnessSet) (declared : Bool := false) : Excep
     throw (.unsupported "Balancing currently requires absent key/bootstrap/redeemer witness fields at every level")
 private def checkShelley (address : Address) : Except Error Unit := do
   unless address.isPayment && address.toBytes[0]?.any (fun b => b.toNat / 16 < 8) do
-    throw (.unsupported "Balancing requires Shelley input/change addresses; Byron witness pricing is not yet supported")
+    throw (.unsupported "Balancing requires a Shelley payment address")
+
+private def checkSpendingAddress (address : Address) : EIO Error Unit := do
+  match ← Address.inspect address with
+  | .byron .publicKey _ _ => pure ()
+  | .byron _ _ _ => throw (.unsupported "Balancing supports only public-key Byron spending addresses")
+  | _ => EIO.ofExcept (checkShelley address)
+
+private def bootstrapCount (inputs : List UTxO) : EIO Error Nat := do
+  let mut roots : List (Hash 28 × ByteArray) := []
+  for input in inputs do
+    let view ← Address.inspect input.output.address
+    if let .byron .publicKey root _ := view then
+      match roots.find? (fun entry => entry.1 == root) with
+      | some (_, addressBytes) =>
+        unless addressBytes == input.output.address.toBytes do
+          throw (.invalidInput "One Byron root has conflicting address encodings")
+      | none => roots := (root, input.output.address.toBytes) :: roots
+  return roots.length
+
+-- Native entries cost at least 135 bytes. A 512-byte reserve covers their
+-- attributes and container framing with the native 128-byte address limit.
+private def bootstrapFeeFloorBytes : Nat := 135
+private def bootstrapSizeReserveBytes : Nat := 512
+
 private def absolute (value : Value) : Value := Value.ofList (value.toList.map fun (asset, amount) => (asset, amount.natAbs))
 private def magnitude (value : Accounting.Breakdown) : Value :=
   absolute value.inputValue + absolute value.outputValue + absolute value.mintValue + Value.lovelace
@@ -174,7 +199,9 @@ private def checkRequestWith (request : Request) (declared : Bool) (collateral :
   unless ((request.available ++ collateral).map UTxO.reference).Nodup &&
       (request.latestPools.map fun pool => pool.view.operatorKeyHash).Nodup do
     throw (.invalidInput "Duplicate balancing input or pool-state operator")
-  for item in request.available ++ collateral do
+  for item in request.available do
+    checkSpendingAddress item.output.address
+  for item in collateral do
     let _ ← EIO.ofExcept (checkShelley item.output.address)
   let body ← request.transaction.body
   let _ ← EIO.ofExcept body.toConfig
@@ -191,6 +218,10 @@ private def checkRequestWith (request : Request) (declared : Bool) (collateral :
   for sub in subs body do
     let _ ← EIO.ofExcept (unsigned sub.witnesses declared)
     let _ ← EIO.ofExcept sub.body.toConfig
+    for item in ← EIO.ofExcept (lookup request.available sub.body.view.inputs.references) do
+      let view ← Address.inspect item.output.address
+      if let .byron _ _ _ := view then
+        throw (.unsupported "Byron spending inputs are supported only at the top level")
     outputs := outputs ++ sub.body.view.outputs.toList
   for output in outputs do
     let minimum ← Fee.minimumAda output request.parameters.view.adaPerUtxoByte
@@ -209,7 +240,8 @@ private def checkRequestWith (request : Request) (declared : Bool) (collateral :
   let executionBound ← if declared then do pure (← Fee.batchQuote request.transaction request.available request.parameters).execution.value else pure 0
   let referenceBound ← Fee.balancingReferenceBound request.transaction request.available request.parameters
   let byteBound := 4 * request.maximumBytes + 4096
-  let witnessBound := 3 * request.maximumBytes + request.foreignSignatures.toNat
+  let witnessBound := 3 * request.maximumBytes + request.foreignSignatures.toNat +
+    bootstrapSizeReserveBytes * (← bootstrapCount request.available)
   let feeBound := (byteBound + 101 * witnessBound + 16) * request.parameters.view.minFeeA.toNat + request.parameters.view.minFeeB.toNat + referenceBound + executionBound
   if feeBound > 144115188075855871 ||
       (byteBound + 1024) * request.parameters.view.adaPerUtxoByte.toNat > 144115188075855871 then
@@ -244,11 +276,13 @@ private def observe (request : Request) (tx : Transaction) (balanced : Bool) (de
   let header := if count ≤ 23 then 1 else if count ≤ 255 then 2 else if count ≤ 65535 then 3 else 5
   -- Absent key witnesses become a tagged set: key + tag + list header + entries.
   let witnessBytes := if count == 0 then 0 else 101 * count + 4 + header
+  let selected ← EIO.ofExcept (lookup request.available body.view.inputs.references)
+  let bootstrap ← bootstrapCount selected
   let bytes := (← Fee.transactionSize tx).toNat
   return ⟨← intent tx declared, body.view.inputs.references, outputs, body.view.fee.value,
     (← Fee.batchQuote tx request.available request.parameters).total.value +
-      witnessBytes * request.parameters.view.minFeeA.toNat,
-    bytes, bytes + witnessBytes, costs, balanced⟩
+      (witnessBytes + bootstrapFeeFloorBytes * bootstrap) * request.parameters.view.minFeeA.toNat,
+    bytes, bytes + witnessBytes + bootstrapSizeReserveBytes * bootstrap, costs, balanced⟩
 private def node (bytes : ByteArray := ByteArray.empty) (children : List Internal.Component := []) : Internal.Component :=
   .node 0 0 bytes ByteArray.empty "" children
 

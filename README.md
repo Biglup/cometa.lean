@@ -955,9 +955,10 @@ The API supports pool-state owner exemptions for witness fee estimation. Supply
 native collector cannot determine. This estimate is not a completeness proof.
 
 This balancing workflow requires absent redeemer, key/bootstrap witness and
-collateral fields at every applicable level, and excludes Byron input/change
-addresses. Plutus evaluation/collateral/deferred hooks and Byron pricing remain
-separate integration work. Selectors require
+collateral fields at every applicable level. Top-level public-key Byron spending inputs are
+priced by the native balancer with conservative bootstrap space reserved in the
+result checks; change still requires a Shelley payment address. Byron key
+derivation, signing and complete authorization remain open. Selectors require
 nonnegative funding targets, so excess implicit/minted value can be rejected.
 Conservative arithmetic bounds may reject extreme representable requests. Protocol
 and UTxO freshness, era rules, native-script satisfaction and final witness sizing
@@ -1031,8 +1032,8 @@ Collateral must use Shelley key payment credentials, be disjoint from the ordina
 pool, and have no more candidates than `maxCollateralInputs`. Its return uses the
 change address. Selected inputs and the fee floor are retained between rounds;
 prior change/collateral are rebuilt. Nonconvergent callbacks/budgets fail explicitly.
-Byron pricing, network/era acceptance, chain-state freshness and wallet signing
-remain separate work.
+Complete Byron signing and final fee checks, network/era acceptance, chain-state
+freshness and wallet signing remain separate work.
 
 The 23rd standalone example runs a spending-script payment with explicit synthetic
 protocol-12 parameters and supplied execution models:

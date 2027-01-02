@@ -1356,3 +1356,17 @@ and returns only copied public bytes. An empty Lean message uses a non-null byte
 pointer as required by the native API. `Tests.Wallet` covers normal and extended
 Ed25519, legacy entropy and passphrase-derived BIP32 roots, path rejection, wrong
 password, empty and embedded-zero messages, and exact-message verification.
+
+## Byron balancing input audit
+
+The rc.9 native balancer deduplicates public-key Byron inputs by address root and
+adds the encoded bootstrap witness cost to its fee loop. Lean checks each input
+with the native address inspector, reserves 512 bytes per selected root for the
+maximum signed size, and adds a 135-byte per-root fee lower bound. The native
+address representation is limited to 128 bytes. Script/redeem Byron inputs and
+Byron change remain unsupported, as are Byron subtransaction inputs. Synthetic
+tests cover one root, repeated roots, distinct roots with attributes, and rejected
+conflicting encodings, script and subtransaction owners. These checks do
+not establish address ownership or construct a valid bootstrap signature. A
+synthetic bootstrap witness checks native serialized size and fee against the
+balanced result.

@@ -56,7 +56,7 @@ audit. Reconcile the baseline whenever upstream changes.
 | Protocol parameters | Complete snapshots and updates, cost models, prices/budgets, voting thresholds, era-specific fields, version/availability distinctions | All 56 sparse update and full snapshot fields, prices/budgets, version, voting thresholds and sparse application implemented; Blockfrost acquisition for protocol 9–10 implemented; broader protocol/era service rules remain open |
 | Contextual transactions | Subtransaction bodies/builders/witnesses, guards and required top-level guards, direct deposits, account-balance intervals, starting-balance requirements, contextual indices and batch accounting | Complete typed native bodies, subtransaction frames/witnesses, ordered sets and all five contextual top-level fields; native per-level and batch accounting implemented; native enclosing-draft indices implemented; whole-batch preparation/evaluation convergence and per-level deferred hooks are implemented in `Building` |
 | Transaction assembly | Typed construction of every supported body/witness/auxiliary combination; historical/mempool/block frames; exact imported bytes and safe updates | Native unsigned assembly with empty witnesses and optional checked auxiliary data, exact imported body/payload preservation, and inspection; complete typed witness-set assembly with checked script-data/auxiliary commitments, inspection and replacement; explicit Shelley/mempool/block frame selection implemented |
-| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native balancing plus whole-batch Plutus/collateral building and conservative per-level key estimates implemented; Byron estimates, authorization completeness and chain-state accounting remain open |
+| Building and balancing | Explicit fees, minimum ada, execution/reference-script fees, deposits/refunds, mint/burn/withdrawal accounting, change, collateral, witness estimates, budgets, hashes and convergence | Native fees/minimum-ADA/size primitives, checked execution totals and native/custom coin selection and transaction evaluation with proved result validation and explicit budget/commitment updates; native deposits/refunds, per-level/batch accounting and top-level pool-state signer inspection implemented; bounded native balancing plus whole-batch Plutus/collateral building and conservative per-level key estimates implemented; public-key Byron spending inputs use native bootstrap pricing with conservative signed-size bounds; Byron signing, authorization completeness and chain-state accounting remain open |
 | Keys and wallets | Encrypted wallet interop, derivation, supported signing/witness paths, external signer injection and secret cleanup | Native encrypted entropy/raw/extended Ed25519 wallets, BIP32 public derivation, transaction/subtransaction signing, scoped raw/extended Ed25519 message and CIP-8 signing, replaceable/routed signers and revocable secret buffers implemented; scoped OS entropy generation, English BIP39 recovery/export and wallet-derived addresses implemented; Byron-specific paths remain parity work |
 | Providers and lifecycle | All query/evaluation/submission/confirmation operations, built-in backends and custom/native adapters | All ten core typed provider capabilities, checked query/lifecycle operations and scoped native callback adaptation implemented; scoped external native factories, optional bounded Blockfrost queries/evaluation/submission/confirmation and connected preparation/signing/delivery implemented; native and Plutus V4 reference-script evaluation encoding and broader service-era support remain open |
 
@@ -799,8 +799,11 @@ The proof is about observations; it does not prove C execution, signer completen
 UTxO freshness or ledger acceptance. Original top-level inputs are mandatory; all
 spending/reference inputs at every level need unique caller-supplied resolution.
 
-This workflow handles unsigned bodies/batches without redeemers or collateral and
-without Byron input/change addresses. Reference scripts are supported as described below. Native-script signature
+This workflow handles unsigned bodies/batches without redeemers or collateral.
+Top-level public-key Byron spending inputs use native bootstrap pricing and a
+conservative 512-byte signed-size reserve per distinct root; subtransaction,
+script/redeem Byron inputs and Byron change are excluded. This reserve is a size guard, not an authorization
+claim. Reference scripts are supported as described below. Native-script signature
 alternatives require caller-supplied extra witness counts. Pool-state exemptions
 reduce owner estimates at protocol 12 but do not waive deposits. Native selection
 must receive a nonnegative funding target; excess implicit/minted value may be
@@ -812,7 +815,7 @@ custom/reentrant selection, failure cleanup, input/intent/output preservation,
 multi-asset mint/burn, batch funding, pool corrections, unsupported fields and
 arithmetic boundaries. `BalancePayment` is the 21st standalone consumer workflow.
 Plutus/collateral/deferred integration, all-purpose reassociation, wallets and
-hosted backends are implemented below. Byron fee paths remain open.
+hosted backends are implemented below. Byron root derivation and signing remain open.
 
 
 ## Whole-batch fee and reference-script evidence
@@ -830,8 +833,8 @@ spent-input scripts, created-output preservation, budget overflow and extreme
 pricing. `InspectBatchCosts` is the 22nd clean-source/archive consumer workflow.
 Reference pricing is capped at 65536 tiers. These APIs do not establish ledger
 reference-size/execution limits, actual script use, input freshness or witness
-completeness. `Building` implements Plutus/collateral/deferred balancing; Byron
-fee estimates remain open. Validation is offline Linux x86_64.
+completeness. `Building` implements Plutus/collateral/deferred balancing; native
+balancing prices public-key Byron inputs as described above. Validation is offline Linux x86_64.
 
 
 ## Integrated unsigned builder implementation evidence
@@ -985,9 +988,9 @@ era compatibility. Native conformance is separate from kernel-checked facts.
 
 - Standalone VM introspection beyond the public program evaluator; transaction
   context and ledger acceptance remain caller responsibilities.
-- Remaining key utilities, including Byron root derivation, signing, fee
-  estimation and complete balancing workflows. Encrypted-wallet arbitrary-message
-  signing is implemented through the native secure key handler.
+- Remaining key utilities, including Byron root derivation, signing and complete
+  fee/balancing workflows beyond top-level public-key input pricing. Encrypted-wallet
+  arbitrary-message signing is implemented through the native secure key handler.
   Scoped entropy/normal-key seed generation and English mnemonic recovery are implemented.
 - Blockfrost protocol majors beyond the validated 9–10 schema, native and
   Plutus V4 reference scripts in remote evaluation, live-network validation
