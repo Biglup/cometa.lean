@@ -20,9 +20,9 @@ import Cometa.Address
 import Cometa.VKeyWitness
 import Cometa.Internal.MessageSigning
 
-/-! Scoped native message signing. The key stays in a revocable `Secret` and
-never appears as a Lean byte array. These operations use a raw 32-byte normal or
-64-byte extended Ed25519 private key, not an encrypted wallet envelope. -/
+/-! Scoped native message signing. Raw keys stay in revocable `Secret` handles;
+encrypted wallets decrypt only inside the native handler. Only public results
+appear in Lean byte arrays. -/
 namespace Cometa.MessageSigning
 
 -- TYPES ----------------------------------------------------------------------
@@ -54,6 +54,22 @@ def sign (key : Secret) (message : ByteArray) (extended : Bool := false) :
 
   let (verificationKey, signature) ← (Internal.messageSign key extended message)
     |>.adapt (.native "MessageSigning.sign")
+  return ⟨← PublicKey.ofBytes verificationKey, ← EIO.ofExcept (Hash.ofBytes signature)⟩
+
+/-- Sign up to 1 MiB of exact message bytes through an encrypted software wallet.
+Use a five-level path for BIP32 wallets and `none` for raw Ed25519 wallets. The
+storage password remains scoped; only the public key and signature are copied. -/
+def signWithWallet (wallet : Wallet) (password : Secret) (message : ByteArray)
+    (path : Option DerivationPath := none) : EIO Error Signature := do
+  if message.size > 1048576 then
+    throw (.invalidInput "Message exceeds 1 MiB")
+
+  let indices ← match path with
+    | none => pure #[]
+    | some value => EIO.ofExcept value.indices
+  let (verificationKey, signature) ←
+    (Internal.walletSignMessage wallet.toEncrypted password message indices)
+      |>.adapt (.native "MessageSigning.signWithWallet")
   return ⟨← PublicKey.ofBytes verificationKey, ← EIO.ofExcept (Hash.ofBytes signature)⟩
 
 /-- Verify the exact message through the pinned native Ed25519 implementation.

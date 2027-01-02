@@ -127,7 +127,7 @@ private def testPlans : IO Unit := do
 
 /-- Run validation and native ABI checks against the pinned release. -/
 def main : IO Unit := do
-  check ((← nativeVersion) == "2.0.0-rc.8") "unexpected native version"
+  check ((← nativeVersion) == "2.0.0-rc.9") "unexpected native version"
   testAmounts
   testAddresses
   testPlans

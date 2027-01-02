@@ -25,8 +25,8 @@ The matrix and evidence below distinguish implemented capabilities from remainin
 native, service-era and workflow gaps. Those gaps remain required scope.
 
 The original audit baseline is cardano-c `a6f659d780f17b60ebafa170af919cca8173df09`
-(2.0.0-rc.7). The installed native release is `0170d432c9710555ca0581d4eda9101e314d982f`
-(2.0.0-rc.8). Reference binding checkouts reviewed for this plan:
+(2.0.0-rc.7). The installed native release is `089c543a0d1389ced29549d29db4aa328d822e4d`
+(2.0.0-rc.9). Reference binding checkouts reviewed for this plan:
 
 - Haskell: `530692e62dcc467d9206ec66521e30b61a239660`, especially `Cometa.Transaction`,
   `Transaction.Fields`, `Transaction.Building`, `SubTransaction`, `Evaluation`,
@@ -920,10 +920,11 @@ ledger acceptance. BIP32 paths are explicit; automatic wallet discovery is not
 implied. Signed subtransactions must be installed before parent signing, followed
 by any required reevaluation of the changed parent body. Connected final-body
 validation/build/sign/submit/confirm orchestration is implemented below. Scoped
-raw/extended Ed25519 message signing and CIP-8 address or matching-key-hash
-signing are implemented with copied public outputs. The native CIP-8 API has no
-verification operation; address binding does not prove address authority. Byron
-signing and remaining native/historical limitations remain group 4. Hardware
+raw/extended Ed25519 and encrypted-wallet exact-message signing, plus CIP-8
+address or matching-key-hash signing, are implemented with copied public outputs.
+The native CIP-8 API has no verification operation; address binding does not prove
+address authority. Byron signing and remaining native/historical limitations
+remain group 4. Hardware
 interaction is supplied by application callbacks and was not exercised against a
 device. Conformance,
 private-constructor/kernel checks and the downstream example run offline on Linux
@@ -984,8 +985,9 @@ era compatibility. Native conformance is separate from kernel-checked facts.
 
 - Standalone VM introspection beyond the public program evaluator; transaction
   context and ledger acceptance remain caller responsibilities.
-- Remaining key utilities, including encrypted-wallet arbitrary-message access;
-  Byron root derivation, signing, fee estimation and complete balancing workflows.
+- Remaining key utilities, including Byron root derivation, signing, fee
+  estimation and complete balancing workflows. Encrypted-wallet arbitrary-message
+  signing is implemented through the native secure key handler.
   Scoped entropy/normal-key seed generation and English mnemonic recovery are implemented.
 - Blockfrost protocol majors beyond the validated 9–10 schema, native and
   Plutus V4 reference scripts in remote evaluation, live-network validation

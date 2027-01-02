@@ -56,11 +56,24 @@ private def ed25519 : IO Unit := withFile (material 32) fun keyFile =>
         "independent synthetic Ed25519 public key"
       let imported ← Wallet.ofEncrypted wallet.toEncrypted
       check ((← imported.publicKey password).bytes == verificationKey.bytes) "encrypted wallet roundtrip"
+      let message : ByteArray := ⟨#[0, 1, 0, 255]⟩
+      let messageSignature ← MessageSigning.signWithWallet imported password message
+      check (messageSignature.publicKey.bytes == verificationKey.bytes) "encrypted message signer key"
+      check (← messageSignature.verify message) "encrypted exact message signature"
+      check (!(← messageSignature.verify ⟨#[0, 1, 0, 254]⟩)) "changed encrypted message verified"
+      check (← (← MessageSigning.signWithWallet wallet password ByteArray.empty).verify ByteArray.empty)
+        "empty encrypted message"
+      reject (MessageSigning.signWithWallet wallet password ⟨Array.replicate 1048577 0⟩)
+        "oversized encrypted message accepted"
+      reject (MessageSigning.signWithWallet wallet password message (some {}))
+        "raw wallet accepted a derivation path"
       reject (Wallet.ofEncrypted (wallet.toEncrypted ++ ⟨#[0]⟩)) "trailing encrypted envelope accepted"
       reject (Wallet.ofEncrypted (wallet.toEncrypted.extract 0 10)) "truncated encrypted envelope accepted"
       let corrupt := wallet.toEncrypted.set! 0 0
       reject (Wallet.ofEncrypted corrupt) "corrupt encrypted envelope accepted"
-      Secret.withFile wrongFile fun wrong => reject (wallet.publicKey wrong) "wrong password accepted"
+      Secret.withFile wrongFile fun wrong => do
+        reject (wallet.publicKey wrong) "wrong password accepted"
+        reject (MessageSigning.signWithWallet wallet wrong message) "wrong message password accepted"
       reject (wallet.accountKey password) "raw wallet accepted account derivation"
       let tx ← transaction
       let credential : Signing.Credential := ⟨verificationKey.keyHash, none⟩
@@ -135,6 +148,8 @@ private def ed25519 : IO Unit := withFile (material 32) fun keyFile =>
         "thread-local password callbacks interfered"
       return (wallet, password)
     reject (wallet.publicKey closedPassword) "escaped password remained usable after scope"
+    reject (MessageSigning.signWithWallet wallet closedPassword ⟨#[1]⟩)
+      "escaped message password remained usable after scope"
     Secret.withFile passwordFile fun password => do
       check ((← wallet.publicKey password).bytes.toHex == "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8")
         "reopened password failed"
@@ -148,6 +163,21 @@ private def bip32 : IO Unit := withFile (material 20) fun entropyFile =>
     let (_, first) ← account.derive 0 0
     let (_, second) ← accountCopy.derive 2 5
     check (first.keyHash != second.keyHash) "distinct public derivation paths"
+    let message : ByteArray := ⟨#[0, 2, 0, 255]⟩
+    let firstSignature ← MessageSigning.signWithWallet wallet password message (some {})
+    check (firstSignature.publicKey.bytes == first.bytes && (← firstSignature.verify message))
+      "BIP32 encrypted message signer"
+    let secondSignature ← MessageSigning.signWithWallet wallet password message
+      (some { role := 2, index := 5 })
+    check (secondSignature.publicKey.bytes == second.bytes && (← secondSignature.verify message))
+      "BIP32 encrypted message path"
+    check (firstSignature.publicKey.keyHash != secondSignature.publicKey.keyHash)
+      "BIP32 message paths selected the same key"
+    reject (MessageSigning.signWithWallet wallet password message) "BIP32 wallet accepted no path"
+    reject (MessageSigning.signWithWallet wallet password message (some { role := 6 }))
+      "BIP32 message accepted unsupported role"
+    reject (MessageSigning.signWithWallet wallet password message (some { account := 2147483648 }))
+      "BIP32 message accepted a prehardened account"
     reject (account.derive 0 2147483648) "hardened public derivation accepted"
     reject (account.derive 6 0) "unsupported role accepted"
     reject (wallet.accountKey password { account := 2147483648 }) "pre-hardened account accepted"
@@ -172,6 +202,21 @@ private def bip32 : IO Unit := withFile (material 20) fun entropyFile =>
     let signedSub ← Signing.signSubTransaction signer sub credentials
     check (signedSub.witnesses.keys.map (·.witnesses.length) == some 2) "BIP32 subtransaction signatures"
 
+private def rootBackedMessage : IO Unit := withFile (material 20) fun entropyFile =>
+  withFile (material 8) fun derivationFile =>
+  withFile (material 16) fun passwordFile => native <|
+    Secret.withFile passwordFile fun password =>
+      Secret.withFile entropyFile fun entropy =>
+        Secret.withFile derivationFile fun derivation => do
+          let wallet ← Wallet.fromEntropyWithPassphrase entropy derivation password
+          let message : ByteArray := ⟨#[0, 7, 0, 8]⟩
+          let signature ← MessageSigning.signWithWallet wallet password message
+            (some { role := 1, index := 7 })
+          let account ← wallet.accountKey password
+          let (_, expected) ← account.derive 1 7
+          check (signature.publicKey.bytes == expected.bytes && (← signature.verify message))
+            "root-backed encrypted message signing"
+
 private def lifetime : IO Unit := do
   for size in [0, 129] do
     withFile (material size) fun path => native do
@@ -194,6 +239,9 @@ private def lifetime : IO Unit := do
   withSecret extended fun key => do
     let wallet ← Wallet.fromEd25519 key key true
     let verificationKey ← wallet.publicKey key
+    let signature ← MessageSigning.signWithWallet wallet key ⟨#[0, 1, 0]⟩
+    check (signature.publicKey.bytes == verificationKey.bytes && (← signature.verify ⟨#[0, 1, 0]⟩))
+      "extended encrypted message signing"
     let signed ← Signing.signTransaction (Signing.software wallet key) (← transaction) [⟨verificationKey.keyHash, none⟩]
     check ((← signed.keyWitnesses).map (·.witnesses.length) == some 1) "extended Ed25519 signing"
 
@@ -243,6 +291,7 @@ private def messageSigning : IO Unit := do
 def run : IO Unit := do
   ed25519
   bip32
+  rootBackedMessage
   lifetime
   messageSigning
   IO.println "Encrypted wallets, scoped secrets and checked native signing passed"

@@ -65,6 +65,10 @@ opaque walletDerive (bytes : @& ByteArray) (path : @& Array UInt32) : EIO UInt32
 @[extern "cometa_lean_wallet_sign"]
 opaque walletSign (bytes : @& ByteArray) (password : @& SecretHandle)
     (target : @& ByteArray) (sub : Bool) (paths : @& Array UInt32) : EIO UInt32 ByteArray
+/-- Sign exact message bytes through an encrypted handler, copying only public outputs. -/
+@[extern "cometa_lean_wallet_sign_message"]
+opaque walletSignMessage (bytes : @& ByteArray) (password : @& SecretHandle)
+    (message : @& ByteArray) (path : @& Array UInt32) : EIO UInt32 (ByteArray × ByteArray)
 /-- Native public key hashing. -/
 @[extern "cometa_lean_wallet_key_hash"]
 opaque walletKeyHash (bytes : @& ByteArray) : EIO UInt32 ByteArray
