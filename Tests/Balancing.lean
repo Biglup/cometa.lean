@@ -215,6 +215,71 @@ private def boundaries : IO Unit := do
   let tx ← native (Transaction.withWitnesses body witnesses models)
   reject (Balancing.balance { request with transaction := tx }) "Plutus integration explicit"
 
+-- BYRON INPUTS ---------------------------------------------------------------
+
+private def byronInputs : IO Unit := do
+  let root ← native (hash 11)
+  let owner ← native (Address.create (.byron .publicKey root { networkMagic := some 42 }))
+  let original ← native (utxo 0)
+  let input ← native (UTxO.create original.reference
+    (← native (Output.create owner (Value.lovelace 5000000))))
+  let request ← native request
+  let tx ← native (transaction [input])
+  let result ← native (Balancing.balance { request with transaction := tx, available := [input] })
+  check (result.accounting.balanced && result.after.inputs == [input.reference]) "Byron input preserved"
+  check (result.after.estimatedSignedBytes == result.after.bytes + 512) "one Byron root reserves one bootstrap"
+  check (result.after.fee ≥ result.after.minimumFee) "Byron bootstrap fee covered"
+
+  let witness ← native (BootstrapWitness.create (⟨Array.replicate 32 1⟩)
+    (⟨Array.replicate 64 2⟩) (⟨Array.replicate 32 3⟩) ⟨#[0xa1, 0x02, 0x42, 0x18, 0x2a]⟩)
+  let set ← native (BootstrapWitnessSet.ofList [witness])
+  let witnesses ← native (WitnessSet.create { bootstrap := some set })
+  let signed ← native (Transaction.withWitnesses (← native result.transaction.body)
+    witnesses (← native (CostModels.ofList [])))
+  let signedSize ← native (Fee.transactionSize signed)
+  let signedFee ← native (Fee.batchQuote signed [input] request.parameters)
+  check (signedSize.toNat ≤ result.after.estimatedSignedBytes) "actual bootstrap fits reserved size"
+  check (signedFee.total.value ≤ result.after.fee) "actual bootstrap fee fits native balance"
+
+  let second ← native (UTxO.create ⟨input.reference.transactionId, 1⟩ input.output)
+  let shared ← native (transaction [input, second])
+  let sharedResult ← native (Balancing.balance { request with
+    transaction := shared, available := [input, second] })
+  check (sharedResult.after.estimatedSignedBytes == sharedResult.after.bytes + 512)
+    "shared Byron root reserves one bootstrap"
+
+  let other ← native (Address.create (.byron .publicKey (← native (hash 12))
+    { encryptedPath := ⟨#[1, 2, 3]⟩, networkMagic := some 42 }))
+  let different ← native (UTxO.create second.reference
+    (← native (Output.create other (Value.lovelace 5000000))))
+  let distinct ← native (transaction [input, different])
+  let distinctResult ← native (Balancing.balance { request with
+    transaction := distinct, available := [input, different] })
+  check (distinctResult.after.estimatedSignedBytes == distinctResult.after.bytes + 1024)
+    "distinct Byron roots reserve two bootstraps"
+  check (distinctResult.after.fee > sharedResult.after.fee) "distinct Byron roots increase fee"
+
+  let conflicting ← native (Address.create (.byron .publicKey root {}))
+  let conflictingInput ← native (UTxO.create second.reference
+    (← native (Output.create conflicting (Value.lovelace 5000000))))
+  reject (Balancing.checkRequest { request with available := [input, conflictingInput] })
+    "one Byron root with conflicting attributes"
+
+  let script ← native (Address.create (.byron .script root {}))
+  let unsupported ← native (UTxO.create input.reference
+    (← native (Output.create script (Value.lovelace 5000000))))
+  reject (Balancing.checkRequest { request with available := [unsupported] }) "Byron script owner"
+
+  let subBody ← native (SubTransactionBody.create {
+    inputs := ← native (InputSet.ofList [input.reference]),
+    outputs := #[← native (Output.create (← native (address 2)) (Value.lovelace 2000000))] })
+  let sub ← native (SubTransaction.create subBody (← native (WitnessSet.create {}))
+    (← native (CostModels.ofList [])))
+  let set ← native (SubTransactions.ofList [sub])
+  let batched ← native (configure request.transaction fun c => { c with subTransactions := some set })
+  reject (Balancing.checkRequest { request with transaction := batched, available := [input] })
+    "Byron subtransaction owner"
+
 -- ENTRY POINT ----------------------------------------------------------------
 
 /-- Execute real native fee/change iteration, shared selector checks and errors. -/
@@ -223,6 +288,7 @@ def run : IO Unit := do
   assetsAndBatch
   poolState
   boundaries
+  byronInputs
   IO.println "Native bounded fee/change balancing and intent checks passed"
 
 end Tests.Balancing
